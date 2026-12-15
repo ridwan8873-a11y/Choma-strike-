@@ -1,0 +1,6 @@
+{
+  "name": "Chroma Strike 3D - Minimalist FPS",
+  "description": "A colorful minimalist 3D first-person shooter inspired by Flats FPS, featuring solid color graphics, geometric maps, customizable characters, responsive bot combat, and vibrant bullet effects.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
