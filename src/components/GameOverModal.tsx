@@ -24,8 +24,8 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
     : stats.kills.toFixed(2);
 
   return (
-    <div className="absolute inset-0 bg-black/80 backdrop-blur-md z-50 flex items-center justify-center p-6 select-none animate-fade-in">
-      <div className="bg-[#121422] border border-white/10 rounded-2xl p-8 max-w-lg w-full shadow-2xl flex flex-col gap-6">
+    <div className="absolute inset-0 bg-black/80 backdrop-blur-md z-50 flex items-center justify-center p-4 sm:p-6 select-none animate-fade-in">
+      <div className="bg-[#121422] border border-white/10 rounded-2xl p-5 sm:p-8 max-w-lg w-full max-h-[90vh] overflow-y-auto shadow-2xl flex flex-col gap-5">
         {/* Banner */}
         <div className="text-center">
           <div

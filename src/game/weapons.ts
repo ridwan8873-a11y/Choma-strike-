@@ -103,13 +103,20 @@ export const WEAPON_CONFIGS: Record<WeaponType, WeaponConfig> = {
  * Creates clean geometric weapon models with a single solid color.
  * Absolutely no realistic textures or camouflage.
  */
-export function createWeaponModel(type: WeaponType): THREE.Group {
+export function createWeaponModel(type: WeaponType, prismSkin: boolean = false): THREE.Group {
   const group = new THREE.Group();
   const cfg = WEAPON_CONFIGS[type];
+  const isPrismRifle = type === 'rifle' && prismSkin;
   const mat = new THREE.MeshLambertMaterial({
-    color: cfg.colorNum,
+    color: isPrismRifle ? 0x9333ea : cfg.colorNum,
     flatShading: true,
   });
+  const accentMat = isPrismRifle
+    ? new THREE.MeshLambertMaterial({
+        color: 0x22d3ee,
+        flatShading: true,
+      })
+    : mat;
 
   // Muzzle anchor point for flash and projectile spawning
   const muzzleMarker = new THREE.Object3D();
@@ -144,7 +151,7 @@ export function createWeaponModel(type: WeaponType): THREE.Group {
     group.add(receiver);
 
     // Long barrel
-    const barrel = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.4), mat);
+    const barrel = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.4), accentMat);
     barrel.position.set(0, 0.05, -0.42);
     group.add(barrel);
 
@@ -160,7 +167,7 @@ export function createWeaponModel(type: WeaponType): THREE.Group {
     group.add(grip);
 
     // Curved/angled box magazine
-    const mag = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.2, 0.1), mat);
+    const mag = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.2, 0.1), accentMat);
     mag.position.set(0, -0.1, -0.1);
     mag.rotation.x = -0.2;
     group.add(mag);
@@ -171,7 +178,7 @@ export function createWeaponModel(type: WeaponType): THREE.Group {
     group.add(stock);
 
     // Top optic prism
-    const optic = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.04, 0.18), mat);
+    const optic = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.04, 0.18), accentMat);
     optic.position.set(0, 0.12, -0.06);
     group.add(optic);
 

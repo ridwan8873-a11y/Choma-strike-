@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1e3a8a"/>
+      <stop offset="50%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#020617"/>
+    </linearGradient>
+    <linearGradient id="crosshair" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#facc15"/>
+      <stop offset="100%" stop-color="#f59e0b"/>
+    </linearGradient>
+    <linearGradient id="crown" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fde047"/>
+      <stop offset="100%" stop-color="#eab308"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <rect x="16" y="16" width="480" height="480" rx="96" fill="none" stroke="#38bdf8" stroke-width="8" stroke-opacity="0.3"/>
+
+  <!-- Target Rings -->
+  <circle cx="256" cy="272" r="140" fill="none" stroke="#38bdf8" stroke-width="12" stroke-opacity="0.35"/>
+  <circle cx="256" cy="272" r="90" fill="none" stroke="#ef4444" stroke-width="14" stroke-opacity="0.75"/>
+  <circle cx="256" cy="272" r="40" fill="#00E5FF"/>
+  <circle cx="256" cy="272" r="16" fill="#ffffff"/>
+
+  <!-- Crosshair Spikes -->
+  <line x1="256" y1="92" x2="256" y2="152" stroke="url(#crosshair)" stroke-width="14" stroke-linecap="round"/>
+  <line x1="256" y1="392" x2="256" y2="452" stroke="url(#crosshair)" stroke-width="14" stroke-linecap="round"/>
+  <line x1="76" y1="272" x2="136" y2="272" stroke="url(#crosshair)" stroke-width="14" stroke-linecap="round"/>
+  <line x1="376" y1="272" x2="436" y2="272" stroke="url(#crosshair)" stroke-width="14" stroke-linecap="round"/>
+
+  <!-- Top Crown Accent -->
+  <path d="M 186 130 L 216 165 L 256 120 L 296 165 L 326 130 L 316 195 L 196 195 Z" fill="url(#crown)" stroke="#ffffff" stroke-width="6"/>
+</svg>

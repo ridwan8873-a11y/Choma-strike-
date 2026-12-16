@@ -40,7 +40,165 @@ export interface WeaponConfig {
   description: string;
 }
 
-export type GameMode = 'ffa' | 'team' | 'survival' | 'practice';
+export type GameMode = 'ffa' | 'team' | 'ctf' | 'survival' | 'practice' | 'sector_domination';
+
+export type DominationTeam = 'invaders' | 'defenders';
+export type FlagTeam = 'red' | 'blue';
+export type FlagStatus = 'at_base' | 'carried' | 'dropped';
+
+export interface CTFFlagInfo {
+  team: FlagTeam;
+  status: FlagStatus;
+  carrierId: string | null;
+  carrierName: string | null;
+  position: [number, number, number];
+  returnTimer: number;
+}
+
+export interface CTFNotification {
+  id: string;
+  title: string;
+  subtitle: string;
+  teamColor: 'red' | 'blue' | 'amber';
+  timestamp: number;
+}
+
+export interface CTFState {
+  redScore: number;
+  blueScore: number;
+  targetCaptures: number;
+  timeRemaining: number;
+  playerTeam: FlagTeam;
+  playerCarryingFlag: FlagTeam | null;
+  flags: Record<FlagTeam, CTFFlagInfo>;
+  notification: CTFNotification | null;
+}
+
+export interface TeamScoreState {
+  redScore: number;
+  blueScore: number;
+  targetKills: number;
+  timeRemaining: number;
+  playerTeam: FlagTeam;
+}
+
+export type SectorId = 'A' | 'B';
+
+export type SectorOwner = 'defenders' | 'invaders';
+
+export type SectorStatus =
+  | 'defenders'
+  | 'capturing'
+  | 'contested'
+  | 'invaders_holding'
+  | 'decapping';
+
+export interface SectorHUDInfo {
+  id: SectorId;
+  name: string;
+  owner: SectorOwner;
+  status: SectorStatus;
+  captureProgress: number; // 0 (Defenders) to 100 (Invaders)
+  holdTimer: number; // 30s countdown when owned by Invaders
+  holdDuration: number; // 30
+  invadersInZone: number;
+  defendersInZone: number;
+  position: [number, number, number];
+  radius: number;
+}
+
+export interface SectorNotification {
+  id: string;
+  type: 'under_attack' | 'captured' | 'reclaimed' | 'prep' | 'combat_live';
+  title: string;
+  subtitle: string;
+  sectorId?: SectorId;
+  teamColor: 'red' | 'blue' | 'amber';
+  timestamp: number;
+}
+
+export interface SectorDominationState {
+  roundNumber: number;
+  roundScores: {
+    invaders: number;
+    defenders: number;
+  };
+  phase: 'prep' | 'active' | 'round_end';
+  prepTimeRemaining: number; // 10s
+  roundTimeRemaining: number; // 180s (3 minutes)
+  playerTeam: DominationTeam;
+  sectors: SectorHUDInfo[];
+  notification: SectorNotification | null;
+  roundWinner: DominationTeam | null;
+  roundEndReason: string;
+}
+
+export interface MinimapEntity {
+  x: number;
+  z: number;
+  team: 'player' | 'invaders' | 'defenders' | 'enemy' | 'ally';
+}
+
+export interface MinimapSnapshot {
+  playerX: number;
+  playerZ: number;
+  playerYaw: number;
+  entities: MinimapEntity[];
+  sectors: {
+    id: SectorId;
+    x: number;
+    z: number;
+    radius: number;
+    owner: SectorOwner;
+    underAttack: boolean;
+  }[];
+  ctfFlags?: {
+    team: FlagTeam;
+    x: number;
+    z: number;
+    status: FlagStatus;
+  }[];
+}
+
+export type TouchControlId =
+  | 'joystick'
+  | 'fire'
+  | 'fireLeft'
+  | 'jump'
+  | 'crouch'
+  | 'ads'
+  | 'reload'
+  | 'swap';
+
+export interface TouchButtonLayout {
+  x: number; // 0..100 percentage of viewport width
+  y: number; // 0..100 percentage of viewport height
+  scale: number; // 0.65..1.6
+  opacity: number; // 0.35..1.0
+  visible?: boolean;
+}
+
+export interface KeyBindings {
+  forward: string;
+  backward: string;
+  left: string;
+  right: string;
+  jump: string;
+  sprint: string;
+  crouch: string;
+  reload: string;
+  weapon1: string;
+  weapon2: string;
+  weapon3: string;
+  weapon4: string;
+  weapon5: string;
+}
+
+export interface CustomControlsConfig {
+  touchLayout: Record<TouchControlId, TouchButtonLayout>;
+  keyBindings: KeyBindings;
+  leftFireEnabled: boolean;
+}
 
 export interface GameSettings {
   mouseSensitivity: number;
@@ -52,6 +210,8 @@ export interface GameSettings {
   crosshairStyle: 'cross' | 'dot' | 'circle';
   showDamageNumbers: boolean;
   cameraTiltAmount: number; // Strafe camera roll and weapon canting multiplier (0 - 2.0)
+  mobileAutoAim?: boolean; // Smart magnetic aim assist for touch / Android devices
+  customControls?: CustomControlsConfig;
 }
 
 export interface PlayerStats {
@@ -99,6 +259,22 @@ export interface MapBlock {
   name?: string;
   isJumpPad?: boolean;
   jumpPower?: number;
+  noCollision?: boolean;
+  opacity?: number;
+}
+
+export interface SectorPlacement {
+  id: SectorId;
+  name: string;
+  position: [number, number, number]; // Ground/platform center of capture zone
+  markerHeight: number; // Height of floating Sector A/B marker above building
+  radius: number;
+}
+
+export interface MapSectorConfig {
+  invadersSpawns: [number, number, number][];
+  defendersSpawns: [number, number, number][];
+  sectors: [SectorPlacement, SectorPlacement];
 }
 
 export interface MapData {
@@ -111,4 +287,5 @@ export interface MapData {
   blocks: MapBlock[];
   spawnPoints: [number, number, number][];
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
+  sectorConfig: MapSectorConfig;
 }

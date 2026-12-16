@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { DamageIndicator } from '../types/game';
+import { PhysicsEngine } from './physics';
+import { WEAPON_CONFIGS } from './weapons';
 
 export interface BulletTracer {
   mesh: THREE.Mesh;
@@ -10,12 +12,18 @@ export interface BulletTracer {
   maxLife: number;
 }
 
+interface SharedMaterialHandle {
+  material: THREE.Material;
+  refs: number;
+}
+
 export interface ImpactParticle {
   mesh: THREE.Mesh;
   velocity: THREE.Vector3;
   life: number;
   maxLife: number;
   initialScale: number;
+  matHandle?: SharedMaterialHandle;
 }
 
 export interface RocketProjectile {
@@ -26,13 +34,27 @@ export interface RocketProjectile {
   shooterColor: string;
   damage: number;
   life: number;
+  materials: THREE.Material[];
 }
 
 export interface ExplosionVisual {
   sphere: THREE.Mesh;
+  sphereDisposed: boolean;
   cubes: ImpactParticle[];
+  debrisMat: THREE.MeshLambertMaterial;
   life: number;
   maxLife: number;
+}
+
+export interface MuzzleFlashInstance {
+  group: THREE.Group;
+  life: number;
+}
+
+export interface RocketTarget {
+  id: string;
+  position: THREE.Vector3;
+  isAlive: boolean;
 }
 
 export class VisualEffectsSystem {
@@ -41,6 +63,7 @@ export class VisualEffectsSystem {
   private particles: ImpactParticle[] = [];
   private rockets: RocketProjectile[] = [];
   private explosions: ExplosionVisual[] = [];
+  private muzzleFlashes: MuzzleFlashInstance[] = [];
   public damageIndicators: DamageIndicator[] = [];
 
   // Shared geometric definitions for high performance
@@ -48,12 +71,46 @@ export class VisualEffectsSystem {
   private tracerGeo: THREE.CylinderGeometry;
   private explosionGeo: THREE.IcosahedronGeometry;
 
+  // [Bug #8] Geometri & material muzzle flash dibuat sekali di constructor lalu dipakai ulang
+  private muzzleGeo1: THREE.BoxGeometry;
+  private muzzleGeo2: THREE.BoxGeometry;
+  private muzzleGeo3: THREE.BoxGeometry;
+  private muzzleMaterials: Map<number, THREE.MeshBasicMaterial>;
+
+  // [Bug #8] Geometri roket dibuat sekali di constructor lalu dipakai ulang
+  private rocketBodyGeo: THREE.CylinderGeometry;
+  private rocketNoseGeo: THREE.ConeGeometry;
+  private rocketFin1Geo: THREE.BoxGeometry;
+  private rocketFin2Geo: THREE.BoxGeometry;
+
   constructor(scene: THREE.Scene) {
     this.scene = scene;
     this.cubeGeo = new THREE.BoxGeometry(0.18, 0.18, 0.18);
     this.tracerGeo = new THREE.CylinderGeometry(0.04, 0.04, 1, 6);
     this.tracerGeo.rotateX(Math.PI / 2);
     this.explosionGeo = new THREE.IcosahedronGeometry(1, 1);
+
+    // [Bug #8] Pre-create muzzle flash geometries and weapon color materials
+    this.muzzleGeo1 = new THREE.BoxGeometry(0.16, 0.16, 0.04);
+    this.muzzleGeo2 = new THREE.BoxGeometry(0.22, 0.04, 0.04);
+    this.muzzleGeo3 = new THREE.BoxGeometry(0.04, 0.22, 0.04);
+    this.muzzleMaterials = new Map<number, THREE.MeshBasicMaterial>();
+    Object.values(WEAPON_CONFIGS).forEach((cfg) => {
+      if (!this.muzzleMaterials.has(cfg.colorNum)) {
+        this.muzzleMaterials.set(cfg.colorNum, new THREE.MeshBasicMaterial({ color: cfg.colorNum }));
+      }
+    });
+    if (!this.muzzleMaterials.has(0xffffff)) {
+      this.muzzleMaterials.set(0xffffff, new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    }
+
+    // [Bug #8] Pre-create rocket geometries
+    this.rocketBodyGeo = new THREE.CylinderGeometry(0.08, 0.08, 0.45, 6);
+    this.rocketBodyGeo.rotateX(Math.PI / 2);
+    this.rocketNoseGeo = new THREE.ConeGeometry(0.08, 0.16, 6);
+    this.rocketNoseGeo.rotateX(-Math.PI / 2);
+    this.rocketFin1Geo = new THREE.BoxGeometry(0.26, 0.02, 0.12);
+    this.rocketFin2Geo = new THREE.BoxGeometry(0.02, 0.26, 0.12);
   }
 
   /**
@@ -86,44 +143,44 @@ export class VisualEffectsSystem {
   }
 
   /**
-   * Spawns a flash of geometric polygons at the muzzle
+   * [Bug #8] Spawns a muzzle flash using pre-created geometries and cached materials
    */
   public spawnMuzzleFlash(muzzlePos: THREE.Vector3, dir: THREE.Vector3, color: number): void {
+    let mat = this.muzzleMaterials.get(color);
+    if (!mat) {
+      mat = new THREE.MeshBasicMaterial({ color });
+      this.muzzleMaterials.set(color, mat);
+    }
+
     const flashGroup = new THREE.Group();
-    const mat = new THREE.MeshBasicMaterial({ color });
 
-    // Geometric star / cross diamond flash
-    const cross1 = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.04), mat);
+    const cross1 = new THREE.Mesh(this.muzzleGeo1, mat);
     cross1.rotation.z = Math.PI / 4;
-    flashGroup.add(cross1);
-
-    const cross2 = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.04, 0.04), mat);
-    const cross3 = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.22, 0.04), mat);
-    flashGroup.add(cross2, cross3);
+    const cross2 = new THREE.Mesh(this.muzzleGeo2, mat);
+    const cross3 = new THREE.Mesh(this.muzzleGeo3, mat);
+    flashGroup.add(cross1, cross2, cross3);
 
     flashGroup.position.copy(muzzlePos);
     flashGroup.lookAt(muzzlePos.clone().add(dir));
 
     this.scene.add(flashGroup);
-
-    // Fade out and remove fast
-    setTimeout(() => {
-      this.scene.remove(flashGroup);
-      cross1.geometry.dispose();
-      cross2.geometry.dispose();
-      cross3.geometry.dispose();
-      mat.dispose();
-    }, 45);
+    this.muzzleFlashes.push({
+      group: flashGroup,
+      life: 0.045,
+    });
   }
 
   /**
    * Spawns clean bursting solid cubes on impact
    */
   public spawnImpact(position: THREE.Vector3, normal: THREE.Vector3, color: number, count: number = 7): void {
+    if (count <= 0) return;
     const mat = new THREE.MeshLambertMaterial({
       color,
       flatShading: true,
     });
+    // [Bug #8] Ref-counted material handle so material is disposed when all burst particles finish
+    const matHandle: SharedMaterialHandle = { material: mat, refs: count };
 
     for (let i = 0; i < count; i++) {
       const mesh = new THREE.Mesh(this.cubeGeo, mat);
@@ -146,6 +203,7 @@ export class VisualEffectsSystem {
         life: 0.65 + Math.random() * 0.35,
         maxLife: 1.0,
         initialScale: s,
+        matHandle,
       });
     }
   }
@@ -165,21 +223,19 @@ export class VisualEffectsSystem {
     const mat = new THREE.MeshLambertMaterial({ color: 0xFF6600, flatShading: true });
     const finMat = new THREE.MeshLambertMaterial({ color: 0xFFD000, flatShading: true });
 
-    // Rocket body (cylinder)
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.45, 6), mat);
-    body.rotation.x = Math.PI / 2;
+    // Rocket body
+    const body = new THREE.Mesh(this.rocketBodyGeo, mat);
     rocketGroup.add(body);
 
     // Nose cone
-    const nose = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.16, 6), finMat);
-    nose.rotation.x = -Math.PI / 2;
+    const nose = new THREE.Mesh(this.rocketNoseGeo, finMat);
     nose.position.z = 0.3;
     rocketGroup.add(nose);
 
     // Fins
-    const fin1 = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.02, 0.12), finMat);
+    const fin1 = new THREE.Mesh(this.rocketFin1Geo, finMat);
     fin1.position.z = -0.15;
-    const fin2 = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.26, 0.12), finMat);
+    const fin2 = new THREE.Mesh(this.rocketFin2Geo, finMat);
     fin2.position.z = -0.15;
     rocketGroup.add(fin1, fin2);
 
@@ -195,7 +251,25 @@ export class VisualEffectsSystem {
       shooterColor,
       damage,
       life: 5.0,
+      materials: [mat, finMat],
     });
+  }
+
+  /**
+   * [Bug #8] Helper to remove a rocket and dispose all child mesh materials
+   */
+  private disposeRocket(rocket: RocketProjectile): void {
+    this.scene.remove(rocket.mesh);
+    rocket.mesh.traverse((child) => {
+      if (child instanceof THREE.Mesh) {
+        if (Array.isArray(child.material)) {
+          child.material.forEach((m) => m.dispose());
+        } else if (child.material) {
+          child.material.dispose();
+        }
+      }
+    });
+    rocket.materials.forEach((m) => m.dispose());
   }
 
   /**
@@ -236,7 +310,9 @@ export class VisualEffectsSystem {
 
     this.explosions.push({
       sphere,
+      sphereDisposed: false,
       cubes: debris,
+      debrisMat,
       life: 0.45,
       maxLife: 0.45,
     });
@@ -270,10 +346,24 @@ export class VisualEffectsSystem {
   /**
    * Per-frame update for all active visual effects
    */
-  public update(delta: number): {
+  public update(
+    delta: number,
+    physics?: PhysicsEngine,
+    rocketTargets?: RocketTarget[]
+  ): {
     rocketHits: { position: THREE.Vector3; shooterId: string; damage: number }[];
   } {
     const rocketHits: { position: THREE.Vector3; shooterId: string; damage: number }[] = [];
+
+    // 0. Update Muzzle Flashes (replaces setTimeout so pause/clear handles them cleanly)
+    for (let i = this.muzzleFlashes.length - 1; i >= 0; i--) {
+      const flash = this.muzzleFlashes[i];
+      flash.life -= delta;
+      if (flash.life <= 0) {
+        this.scene.remove(flash.group);
+        this.muzzleFlashes.splice(i, 1);
+      }
+    }
 
     // 1. Update bullet tracers
     for (let i = this.tracers.length - 1; i >= 0; i--) {
@@ -315,25 +405,82 @@ export class VisualEffectsSystem {
 
       if (p.life <= 0) {
         this.scene.remove(p.mesh);
+        // [Bug #8] Dispose impact particle material once all burst particles expire
+        if (p.matHandle) {
+          p.matHandle.refs--;
+          if (p.matHandle.refs <= 0) {
+            p.matHandle.material.dispose();
+          }
+        }
         this.particles.splice(i, 1);
       }
     }
 
-    // 3. Update rockets
+    // 3. [Bug #6] Update rockets with AABB map block and entity collision detection
+    const segLine = new THREE.Line3();
+    const closestSegPt = new THREE.Vector3();
+    const targetBodyPt = new THREE.Vector3();
+
     for (let i = this.rockets.length - 1; i >= 0; i--) {
       const r = this.rockets[i];
       r.life -= delta;
-      r.mesh.position.addScaledVector(r.velocity, delta);
 
-      // Check floor collision or timeout
-      if (r.mesh.position.y <= 0.2 || r.life <= 0) {
+      const prevPos = r.mesh.position.clone();
+      const nextPos = prevPos.clone().addScaledVector(r.velocity, delta);
+
+      let explosionPos: THREE.Vector3 | null = null;
+
+      // Check map AABB block collision along movement segment
+      if (physics) {
+        const blockHit = physics.checkSegmentCollision(prevPos, nextPos);
+        if (blockHit) {
+          explosionPos = blockHit;
+        }
+      }
+
+      // Check bot/player collision (~0.8 distance), skipping the shooter
+      if (rocketTargets && rocketTargets.length > 0) {
+        const maxDist = explosionPos ? prevPos.distanceTo(explosionPos) : prevPos.distanceTo(nextPos);
+        segLine.set(prevPos, nextPos);
+
+        let bestTargetDistAlong = maxDist;
+        for (const target of rocketTargets) {
+          if (!target.isAlive || target.id === r.shooterId) continue;
+
+          // Approximate target vertical body segment [pos.y, pos.y + 1.75]
+          const midY = THREE.MathUtils.clamp(prevPos.y, target.position.y, target.position.y + 1.75);
+          targetBodyPt.set(target.position.x, midY, target.position.z);
+          segLine.closestPointToPoint(targetBodyPt, true, closestSegPt);
+
+          const clampedY = THREE.MathUtils.clamp(closestSegPt.y, target.position.y, target.position.y + 1.75);
+          targetBodyPt.set(target.position.x, clampedY, target.position.z);
+
+          if (closestSegPt.distanceTo(targetBodyPt) <= 0.8) {
+            const distAlong = prevPos.distanceTo(closestSegPt);
+            if (distAlong <= bestTargetDistAlong) {
+              bestTargetDistAlong = distAlong;
+              explosionPos = closestSegPt.clone();
+            }
+          }
+        }
+      }
+
+      if (!explosionPos) {
+        r.mesh.position.copy(nextPos);
+        r.position.copy(nextPos);
+        if (r.mesh.position.y <= 0.2 || r.life <= 0) {
+          explosionPos = r.mesh.position.clone();
+        }
+      }
+
+      if (explosionPos) {
         rocketHits.push({
-          position: r.mesh.position.clone(),
+          position: explosionPos.clone(),
           shooterId: r.shooterId,
           damage: r.damage,
         });
-        this.spawnExplosion(r.mesh.position);
-        this.scene.remove(r.mesh);
+        this.spawnExplosion(explosionPos);
+        this.disposeRocket(r);
         this.rockets.splice(i, 1);
       }
     }
@@ -342,12 +489,18 @@ export class VisualEffectsSystem {
     for (let i = this.explosions.length - 1; i >= 0; i--) {
       const exp = this.explosions[i];
       exp.life -= delta;
-      const progress = 1 - Math.max(0, exp.life / exp.maxLife);
 
-      // Expand sphere and fade
-      const scale = 0.5 + progress * 5.5;
-      exp.sphere.scale.set(scale, scale, scale);
-      (exp.sphere.material as THREE.MeshBasicMaterial).opacity = (1 - progress) * 0.85;
+      if (exp.life > 0) {
+        const progress = 1 - Math.max(0, exp.life / exp.maxLife);
+        // Expand sphere and fade
+        const scale = 0.5 + progress * 5.5;
+        exp.sphere.scale.set(scale, scale, scale);
+        (exp.sphere.material as THREE.MeshBasicMaterial).opacity = (1 - progress) * 0.85;
+      } else if (!exp.sphereDisposed) {
+        this.scene.remove(exp.sphere);
+        (exp.sphere.material as THREE.Material).dispose();
+        exp.sphereDisposed = true;
+      }
 
       // Update debris
       for (let j = exp.cubes.length - 1; j >= 0; j--) {
@@ -361,9 +514,9 @@ export class VisualEffectsSystem {
         }
       }
 
-      if (exp.life <= 0) {
-        this.scene.remove(exp.sphere);
-        (exp.sphere.material as THREE.Material).dispose();
+      // [Bug #8] Dispose debris material only after both sphere and all cubes finish
+      if (exp.life <= 0 && exp.cubes.length === 0) {
+        exp.debrisMat.dispose();
         this.explosions.splice(i, 1);
       }
     }
@@ -383,20 +536,60 @@ export class VisualEffectsSystem {
   }
 
   public clear(): void {
+    this.muzzleFlashes.forEach((f) => {
+      this.scene.remove(f.group);
+    });
     this.tracers.forEach((t) => {
       this.scene.remove(t.mesh);
       (t.mesh.material as THREE.Material).dispose();
     });
-    this.particles.forEach((p) => this.scene.remove(p.mesh));
-    this.rockets.forEach((r) => this.scene.remove(r.mesh));
-    this.explosions.forEach((e) => {
-      this.scene.remove(e.sphere);
-      e.cubes.forEach((c) => this.scene.remove(c.mesh));
+    this.particles.forEach((p) => {
+      this.scene.remove(p.mesh);
+      // [Bug #8] Dispose impact particle material on clear
+      if (p.matHandle) {
+        p.matHandle.refs--;
+        if (p.matHandle.refs <= 0) {
+          p.matHandle.material.dispose();
+        }
+      }
     });
+    this.rockets.forEach((r) => {
+      // [Bug #8] Dispose rocket child materials on clear
+      this.disposeRocket(r);
+    });
+    this.explosions.forEach((e) => {
+      if (!e.sphereDisposed) {
+        this.scene.remove(e.sphere);
+        (e.sphere.material as THREE.Material).dispose();
+      }
+      e.cubes.forEach((c) => this.scene.remove(c.mesh));
+      // [Bug #8] Dispose explosion debris material on clear
+      e.debrisMat.dispose();
+    });
+    this.muzzleFlashes = [];
     this.tracers = [];
     this.particles = [];
     this.rockets = [];
     this.explosions = [];
     this.damageIndicators = [];
+  }
+
+  /**
+   * [Bug #8] Dispose shared geometries and cached muzzle materials when engine is destroyed
+   */
+  public dispose(): void {
+    this.clear();
+    this.cubeGeo.dispose();
+    this.tracerGeo.dispose();
+    this.explosionGeo.dispose();
+    this.muzzleGeo1.dispose();
+    this.muzzleGeo2.dispose();
+    this.muzzleGeo3.dispose();
+    this.muzzleMaterials.forEach((m) => m.dispose());
+    this.muzzleMaterials.clear();
+    this.rocketBodyGeo.dispose();
+    this.rocketNoseGeo.dispose();
+    this.rocketFin1Geo.dispose();
+    this.rocketFin2Geo.dispose();
   }
 }

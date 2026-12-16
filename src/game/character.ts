@@ -27,7 +27,11 @@ export interface RagdollPart {
  * Creates a simple humanoid 3D character with one dominant solid color.
  * Clean geometric shapes: head, visor, torso, arms, legs.
  */
-export function createCharacterRig(color: CharacterColor): CharacterRig {
+export function createCharacterRig(
+  color: CharacterColor,
+  hasCrown: boolean = false,
+  hasPrismSkin: boolean = false
+): CharacterRig {
   const root = new THREE.Group();
   root.name = `character_${color}`;
 
@@ -37,9 +41,9 @@ export function createCharacterRig(color: CharacterColor): CharacterRig {
     flatShading: true,
   });
 
-  // Contrasting visor material (dark slate or crisp bright white-cyan)
+  // Contrasting visor material (dark slate sunglasses style)
   const visorMat = new THREE.MeshBasicMaterial({
-    color: 0x1E293B,
+    color: 0x0F172A,
   });
 
   const hitMeshes: THREE.Mesh[] = [];
@@ -77,6 +81,27 @@ export function createCharacterRig(color: CharacterColor): CharacterRig {
   const visorMesh = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.08, 0.05), visorMat);
   visorMesh.position.set(0, 0.02, 0.15);
   headGroup.add(visorMesh);
+
+  // Optional Color King Golden Crown
+  if (hasCrown) {
+    const crownMat = new THREE.MeshLambertMaterial({ color: 0xFACC15, flatShading: true });
+    const crownBase = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.07, 0.24), crownMat);
+    crownBase.position.set(0, 0.195, 0);
+    headGroup.add(crownBase);
+
+    const tipOffsets: [number, number][] = [
+      [-0.08, 0.08],
+      [0.08, 0.08],
+      [-0.08, -0.08],
+      [0.08, -0.08],
+      [0, 0],
+    ];
+    tipOffsets.forEach(([tx, tz]) => {
+      const tip = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.09, 0.055), crownMat);
+      tip.position.set(tx, 0.26, tz);
+      headGroup.add(tip);
+    });
+  }
 
   // 3. Arms
   const leftArm = new THREE.Group();
@@ -126,7 +151,7 @@ export function createCharacterRig(color: CharacterColor): CharacterRig {
   hitMeshes.push(rightLegMesh);
 
   // Default weapon on character
-  const defaultWep = createWeaponModel('rifle');
+  const defaultWep = createWeaponModel('rifle', hasPrismSkin);
   defaultWep.scale.set(0.85, 0.85, 0.85);
   weaponHolder.add(defaultWep);
 
@@ -190,6 +215,37 @@ export function updateCharacterAnimation(
     rig.rightArm.rotation.z = -0.15;
     rig.torso.position.y = 1.05 + breath;
   }
+}
+
+/**
+ * Reparents the weapon holder onto the torso and angles the rifle sideways
+ * across the chest so the Lobby character holds it naturally with both hands.
+ */
+export function configureLobbyWeaponPose(rig: CharacterRig): void {
+  rig.torso.add(rig.weaponHolder);
+  rig.weaponHolder.position.set(0.0, -0.03, 0.30);
+  rig.weaponHolder.rotation.order = 'YXZ';
+  rig.weaponHolder.rotation.set(-0.28, -Math.PI * 0.58, 0);
+}
+
+/**
+ * Updates the two-handed sideways rifle-ready idle animation for the Lobby character.
+ */
+export function updateLobbyCharacterPose(rig: CharacterRig, animTime: number): void {
+  const breath = Math.sin(animTime * 2) * 0.018;
+  rig.leftLeg.rotation.set(0, 0, 0);
+  rig.rightLeg.rotation.set(0, 0, 0);
+
+  // Left arm (viewer's left) holds the rear grip / receiver
+  rig.leftArm.rotation.order = 'XYZ';
+  rig.leftArm.rotation.set(-0.78 + breath, 0, 0.48);
+
+  // Right arm (viewer's right) reaches inward to support the handguard
+  rig.rightArm.rotation.order = 'XYZ';
+  rig.rightArm.rotation.set(-0.92 + breath, 0, -0.38);
+
+  rig.torso.position.y = 1.05 + breath;
+  rig.weaponHolder.position.y = -0.03 + breath * 0.7;
 }
 
 /**

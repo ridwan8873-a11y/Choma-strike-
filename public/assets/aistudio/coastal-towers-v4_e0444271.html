@@ -1,0 +1,1001 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>COASTAL TOWERS v4 — Tangga Bisa Dinaiki</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #0284c7; font-family: 'Segoe UI', system-ui, sans-serif; touch-action: none; }
+  canvas { display: block; width: 100%; height: 100%; }
+
+  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; transition: opacity 0.2s; }
+  #hud.hidden { opacity: 0; pointer-events: none !important; }
+
+  #top-bar {
+    position: absolute; top: 12px; left: 12px; right: 12px;
+    display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;
+  }
+  .panel {
+    background: rgba(15, 23, 42, 0.8); border: 2px solid rgba(255,255,255,0.22);
+    border-radius: 10px; padding: 8px 12px; color: #fff;
+    pointer-events: auto;
+  }
+  #title-card h1 { font-size: 14px; font-weight: 800; letter-spacing: 1.4px; color: #fde047; }
+  #title-card p { font-size: 11px; color: #e2e8f0; margin-top: 2px; }
+
+  #teleports { display: flex; flex-wrap: wrap; gap: 5px; justify-content: flex-end; max-width: 62%; }
+  .tp-btn {
+    background: rgba(15, 23, 42, 0.88); color: #f8fafc; border: 1.5px solid rgba(255,255,255,0.28);
+    border-radius: 7px; padding: 6px 8px; font-size: 10.5px; font-weight: 700; cursor: pointer;
+  }
+  .tp-btn:active { transform: scale(0.95); background: #0ea5e9; }
+
+  #toggle-hud-btn {
+    position: fixed; top: 12px; right: 12px; z-index: 25; pointer-events: auto;
+    background: rgba(15, 23, 42, 0.84); color: #fde047; border: 2px solid rgba(253,224,71,0.65);
+    border-radius: 8px; padding: 6px 10px; font-size: 11px; font-weight: 800; cursor: pointer;
+  }
+
+  #crosshair {
+    position: absolute; top: 50%; left: 50%; width: 18px; height: 18px;
+    transform: translate(-50%, -50%); pointer-events: none;
+  }
+  #crosshair::before, #crosshair::after {
+    content: ''; position: absolute; background: #ffffff; box-shadow: 0 0 3px #000;
+  }
+  #crosshair::before { top: 8px; left: 0; width: 18px; height: 2px; }
+  #crosshair::after { left: 8px; top: 0; width: 2px; height: 18px; }
+
+  #joy-zone {
+    position: absolute; bottom: 22px; left: 22px; width: 128px; height: 128px;
+    border-radius: 50%; background: rgba(255,255,255,0.16); border: 2px solid rgba(255,255,255,0.38);
+    pointer-events: auto;
+  }
+  #joy-knob {
+    position: absolute; top: 50%; left: 50%; width: 46px; height: 46px;
+    margin: -23px 0 0 -23px; border-radius: 50%; background: rgba(253, 224, 71, 0.94);
+    box-shadow: 0 3px 10px rgba(0,0,0,0.35);
+  }
+  #look-zone {
+    position: absolute; top: 72px; right: 0; width: 56%; bottom: 145px; pointer-events: auto;
+  }
+  #action-btns {
+    position: absolute; bottom: 24px; right: 20px; display: flex; gap: 10px; pointer-events: auto;
+  }
+  .act-btn {
+    width: 58px; height: 58px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.55);
+    background: rgba(15, 23, 42, 0.84); color: #fff; font-weight: 800; font-size: 10.5px;
+    display: flex; align-items: center; justify-content: center; cursor: pointer; text-align: center;
+  }
+  .act-btn:active { transform: scale(0.93); }
+  #btn-jump { background: rgba(16, 185, 129, 0.88); border-color: #a7f3d0; }
+  .act-btn.active { background: #0284c7; border-color: #bae6fd; }
+
+  #radar-wrap {
+    position: absolute; bottom: 164px; left: 22px; width: 112px; height: 112px;
+    border-radius: 12px; overflow: hidden; border: 2px solid rgba(255,255,255,0.38);
+    background: rgba(15, 23, 42, 0.86);
+  }
+  #radar { width: 100%; height: 100%; display: block; }
+
+  #desktop-hint {
+    position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%);
+    background: rgba(15,23,42,0.74); color: #f1f5f9; font-size: 11px;
+    padding: 5px 12px; border-radius: 20px; white-space: nowrap;
+  }
+</style>
+</head>
+<body>
+
+<button id="toggle-hud-btn">HUD</button>
+
+<div id="hud">
+  <div id="top-bar">
+    <div id="title-card" class="panel">
+      <h1>COASTAL TOWERS v4</h1>
+      <p id="zone-label">JALAN RAYA • TANGGA ZIG-ZAG BISA DINAIKI • JENDELA WARNA-WARNI</p>
+    </div>
+    <div id="teleports" style="margin-right: 54px;">
+      <button class="tp-btn" data-tp="highway">JALAN RAYA</button>
+      <button class="tp-btn" data-tp="hangout">NONGKRONG</button>
+      <button class="tp-btn" data-tp="beach">PANTAI</button>
+      <button class="tp-btn" data-tp="pier">DERMAGA</button>
+      <button class="tp-btn" data-tp="tower1_top">TOWER 1 LT.4</button>
+      <button class="tp-btn" data-tp="tower2_top">TOWER 2 LT.5</button>
+      <button class="tp-btn" data-tp="tower3_top">TOWER 3 LT.4</button>
+    </div>
+  </div>
+
+  <div id="crosshair"></div>
+  <div id="radar-wrap"><canvas id="radar" width="120" height="120"></canvas></div>
+
+  <div id="joy-zone"><div id="joy-knob"></div></div>
+  <div id="look-zone"></div>
+
+  <div id="action-btns">
+    <button class="act-btn" id="btn-mode">WALK</button>
+    <button class="act-btn" id="btn-jump">LOMPAT</button>
+  </div>
+
+  <div id="desktop-hint">WASD Jalan • Spasi Lompat • F Fly / Walk • Drag Layar / Mouse Putar Kamera</div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(() => {
+  // === 1. SCENE, CAMERA, RENDERER ===
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x38bdf8);
+  scene.fog = new THREE.Fog(0x7dd3fc, 130, 290);
+
+  const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.3, 340);
+  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.shadowMap.enabled = false;
+  document.body.appendChild(renderer.domElement);
+
+  const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0xd6b47a, 0.96);
+  scene.add(hemiLight);
+
+  const sunLight = new THREE.DirectionalLight(0xfffbeb, 0.75);
+  sunLight.position.set(50, 95, -45);
+  scene.add(sunLight);
+
+  // === 2. PROCEDURAL TEXTURES & COLORFUL WINDOW MATERIALS ===
+  function makeSandTex() {
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 256;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#f3d59b';
+    ctx.fillRect(0, 0, 256, 256);
+    ctx.strokeStyle = 'rgba(217, 173, 102, 0.42)';
+    ctx.lineWidth = 4;
+    for (let y = 12; y < 256; y += 24) {
+      ctx.beginPath();
+      for (let x = 0; x <= 256; x += 16) {
+        const wy = y + Math.sin(x * 0.05 + y * 0.1) * 3;
+        if (x === 0) ctx.moveTo(x, wy);
+        else ctx.lineTo(x, wy);
+      }
+      ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(180, 138, 76, 0.25)';
+    for (let i = 0; i < 240; i++) {
+      ctx.fillRect((i * 53) % 256, (i * 97) % 256, 2, 2);
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(24, 22);
+    return tex;
+  }
+
+  function makeRoadTex() {
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 256;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(0, 0, 256, 256);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.25)';
+    for (let i = 0; i < 300; i++) ctx.fillRect((i * 41) % 256, (i * 73) % 256, 2, 2);
+    ctx.fillStyle = '#facc15';
+    for (let x = 12; x < 256; x += 64) ctx.fillRect(x, 122, 36, 10);
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(10, 1);
+    return tex;
+  }
+
+  function makeWoodTex(baseHex, plankHex) {
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 256;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = baseHex;
+    ctx.fillRect(0, 0, 256, 256);
+    ctx.fillStyle = plankHex;
+    for (let y = 0; y < 256; y += 32) ctx.fillRect(0, y, 256, 3);
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(4, 4);
+    return tex;
+  }
+
+  function makeTileTex(hexA, hexB) {
+    const c = document.createElement('canvas');
+    c.width = 128; c.height = 128;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = hexA;
+    ctx.fillRect(0, 0, 128, 128);
+    ctx.strokeStyle = hexB;
+    ctx.lineWidth = 4;
+    ctx.strokeRect(2, 2, 124, 124);
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(6, 6);
+    return tex;
+  }
+
+  const COLORFUL_WINDOWS = [
+    new THREE.MeshBasicMaterial({ color: 0xf43f5e, transparent: true, opacity: 0.62 }), // Rose Red
+    new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.65 }), // Sunny Yellow
+    new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.62 }), // Cyan
+    new THREE.MeshBasicMaterial({ color: 0x4ade80, transparent: true, opacity: 0.62 }), // Lime Green
+    new THREE.MeshBasicMaterial({ color: 0xc084fc, transparent: true, opacity: 0.62 }), // Violet Purple
+    new THREE.MeshBasicMaterial({ color: 0xfb923c, transparent: true, opacity: 0.62 }), // Tangerine Orange
+    new THREE.MeshBasicMaterial({ color: 0xf472b6, transparent: true, opacity: 0.62 })  // Bubblegum Pink
+  ];
+  let winIdx = 0;
+  function nextWindowMat() {
+    const m = COLORFUL_WINDOWS[winIdx % COLORFUL_WINDOWS.length];
+    winIdx++;
+    return m;
+  }
+
+  const MAT = {
+    sand:        new THREE.MeshLambertMaterial({ map: makeSandTex() }),
+    wetSand:     new THREE.MeshLambertMaterial({ color: 0xcba366 }),
+    roadAsphalt: new THREE.MeshLambertMaterial({ map: makeRoadTex() }),
+    sidewalk:    new THREE.MeshLambertMaterial({ color: 0xcbd5e1 }),
+    seaWater:    new THREE.MeshBasicMaterial({ color: 0x0ea5e9, transparent: true, opacity: 0.78 }),
+    seaDeep:     new THREE.MeshBasicMaterial({ color: 0x0369a1 }),
+    foam:        new THREE.MeshBasicMaterial({ color: 0xf0f9ff, transparent: true, opacity: 0.55 }),
+    boardwalk:   new THREE.MeshLambertMaterial({ map: makeWoodTex('#b47b44', '#7c4d25') }),
+    cafeFloor:   new THREE.MeshLambertMaterial({ map: makeTileTex('#fef3c7', '#f59e0b') }),
+    towerFloor:  new THREE.MeshLambertMaterial({ map: makeTileTex('#e2e8f0', '#94a3b8') }),
+
+    wallCream:   new THREE.MeshLambertMaterial({ color: 0xfef9c3 }),
+    wallCoral:   new THREE.MeshLambertMaterial({ color: 0xf97316 }),
+    wallSky:     new THREE.MeshLambertMaterial({ color: 0x38bdf8 }),
+    wallMint:    new THREE.MeshLambertMaterial({ color: 0x34d399 }),
+    wallGold:    new THREE.MeshLambertMaterial({ color: 0xfacc15 }),
+    boundaryWall:new THREE.MeshLambertMaterial({ color: 0x2563eb }),
+    boundaryTrim:new THREE.MeshLambertMaterial({ color: 0xf8fafc }),
+    trimWhite:   new THREE.MeshLambertMaterial({ color: 0xf8fafc }),
+
+    umbrellaRed: new THREE.MeshLambertMaterial({ color: 0xef4444 }),
+    umbrellaYel: new THREE.MeshLambertMaterial({ color: 0xfacc15 }),
+    umbrellaTea: new THREE.MeshLambertMaterial({ color: 0x14b8a6 }),
+    trunk:       new THREE.MeshLambertMaterial({ color: 0x7c4a21 }),
+    leaf:        new THREE.MeshLambertMaterial({ color: 0x22c55e, side: THREE.DoubleSide }),
+    dark:        new THREE.MeshLambertMaterial({ color: 0x1e293b })
+  };
+
+  // === 3. COLLISION, STAIR RAMPS & BUILDERS ===
+  const HALF_X = 48;
+  const BACK_Z = 76;
+  const FRONT_Z = -18;
+
+  const colliders = [];
+  const stairRamps = [];
+  const radarShapes = [];
+  const palms = [];
+
+  const boxGeo = new THREE.BoxGeometry(1, 1, 1);
+  const cylGeo = new THREE.CylinderGeometry(1, 1, 1, 16);
+  const coneGeo = new THREE.ConeGeometry(1, 1, 14);
+
+  function addBox(x, y, z, w, h, d, mat, radarColor = null, solid = true) {
+    const mesh = new THREE.Mesh(boxGeo, mat);
+    mesh.position.set(x, y, z);
+    mesh.scale.set(w, h, d);
+    scene.add(mesh);
+    if (solid) {
+      colliders.push({
+        minX: x - w * 0.5, maxX: x + w * 0.5,
+        minY: y - h * 0.5, maxY: y + h * 0.5,
+        minZ: z - d * 0.5, maxZ: z + d * 0.5,
+        active: true
+      });
+    }
+    if (radarColor) radarShapes.push({ x, z, w, d, color: radarColor });
+    return mesh;
+  }
+
+  function addCylinder(x, y, z, r, h, mat, radarColor = null, solid = true) {
+    const mesh = new THREE.Mesh(cylGeo, mat);
+    mesh.position.set(x, y, z);
+    mesh.scale.set(r, h, r);
+    scene.add(mesh);
+    if (solid) {
+      const c = r * 0.85;
+      colliders.push({
+        minX: x - c, maxX: x + c,
+        minY: y - h * 0.5, maxY: y + h * 0.5,
+        minZ: z - c, maxZ: z + c,
+        active: true
+      });
+    }
+    if (radarColor) radarShapes.push({ x, z, w: r * 2, d: r * 2, color: radarColor });
+    return mesh;
+  }
+
+  // Staircase: visual step blocks (non-solid) + an invisible walkable ramp.
+  // The climb direction is dir * (+axis). Ramp goes from y0 (start) to y0 + totalH (end).
+  function addStairs(x0, y0, z0, width, totalH, length, steps, axis, dir, mat, radarColor = null) {
+    const stepH = totalH / steps;
+    const stepL = length / steps;
+    for (let i = 0; i < steps; i++) {
+      const h = stepH * (i + 1);
+      const offset = -dir * length * 0.5 + dir * (i + 0.5) * stepL;
+      if (axis === 'x') {
+        addBox(x0 + offset, y0 + h * 0.5, z0, stepL + 0.04, h, width, mat, null, false);
+      } else {
+        addBox(x0, y0 + h * 0.5, z0 + offset, width, h, stepL + 0.04, mat, null, false);
+      }
+    }
+    const halfW = width * 0.5, halfL = length * 0.5;
+    if (axis === 'x') {
+      const sX = x0 - dir * halfL, eX = x0 + dir * halfL;
+      stairRamps.push({
+        axis: 'x', minX: Math.min(sX, eX), maxX: Math.max(sX, eX),
+        minZ: z0 - halfW, maxZ: z0 + halfW, startPos: sX, endPos: eX, y0, y1: y0 + totalH
+      });
+    } else {
+      const sZ = z0 - dir * halfL, eZ = z0 + dir * halfL;
+      stairRamps.push({
+        axis: 'z', minX: x0 - halfW, maxX: x0 + halfW,
+        minZ: Math.min(sZ, eZ), maxZ: Math.max(sZ, eZ), startPos: sZ, endPos: eZ, y0, y1: y0 + totalH
+      });
+    }
+    if (radarColor) {
+      radarShapes.push({
+        x: x0, z: z0, w: axis === 'x' ? length : width, d: axis === 'z' ? length : width, color: radarColor
+      });
+    }
+  }
+
+  function addWallWithOpenings(cx, baseY, cz, totalLen, totalH, thick, orientation, mat, openings = []) {
+    const sorted = [...openings].sort((a, b) => a.pos - b.pos);
+    let cursor = -totalLen * 0.5;
+    const placeSeg = (s0, s1, y0, y1) => {
+      const len = s1 - s0, h = y1 - y0;
+      if (len <= 0.05 || h <= 0.05) return;
+      const midS = (s0 + s1) * 0.5, midY = (y0 + y1) * 0.5;
+      if (orientation === 'x') addBox(cx + midS, baseY + midY, cz, len, h, thick, mat);
+      else addBox(cx, baseY + midY, cz + midS, thick, h, len, mat);
+    };
+    for (const op of sorted) {
+      const opStart = op.pos - op.width * 0.5, opEnd = op.pos + op.width * 0.5;
+      placeSeg(cursor, opStart, 0, totalH);
+      placeSeg(opStart, opEnd, 0, op.bottom);
+      placeSeg(opStart, opEnd, op.top, totalH);
+      if (op.windowGlass) {
+        const gh = op.top - op.bottom, gy = baseY + op.bottom + gh * 0.5;
+        const wMat = op.winMat || nextWindowMat();
+        const gm = new THREE.Mesh(boxGeo, wMat);
+        // Window frame trim
+        const frame = new THREE.Mesh(boxGeo, MAT.trimWhite);
+        if (orientation === 'x') {
+          gm.position.set(cx + op.pos, gy, cz); gm.scale.set(op.width, gh, 0.12);
+          frame.position.set(cx + op.pos, gy, cz); frame.scale.set(op.width + 0.16, gh + 0.14, 0.06);
+        } else {
+          gm.position.set(cx, gy, cz + op.pos); gm.scale.set(0.12, gh, op.width);
+          frame.position.set(cx, gy, cz + op.pos); frame.scale.set(0.06, gh + 0.14, op.width + 0.16);
+        }
+        scene.add(frame, gm);
+      }
+      cursor = opEnd;
+    }
+    placeSeg(cursor, totalLen * 0.5, 0, totalH);
+  }
+
+  function addPalmTree(x, y, z, scale = 1.0) {
+    const g = new THREE.Group();
+    g.position.set(x, y, z);
+    g.scale.setScalar(scale);
+
+    for (let i = 0; i < 6; i++) {
+      const seg = new THREE.Mesh(cylGeo, MAT.trunk);
+      seg.position.set(i * 0.14, 0.6 + i * 0.95, i * 0.05);
+      seg.scale.set(0.32 - i * 0.025, 1.05, 0.32 - i * 0.025);
+      seg.rotation.z = -0.07 * i;
+      g.add(seg);
+    }
+
+    const topX = 0.7, topY = 5.85, topZ = 0.25;
+    for (let f = 0; f < 7; f++) {
+      const ang = (f / 7) * Math.PI * 2;
+      const frond = new THREE.Mesh(boxGeo, MAT.leaf);
+      frond.position.set(topX + Math.cos(ang) * 1.25, topY + 0.12, topZ + Math.sin(ang) * 1.25);
+      frond.scale.set(2.5, 0.12, 0.62);
+      frond.rotation.y = -ang;
+      frond.rotation.z = -0.26;
+      g.add(frond);
+    }
+
+    scene.add(g);
+    palms.push({ group: g, phase: Math.random() * Math.PI * 2 });
+    addCylinder(x, y + 2.5, z, 0.32, 5.0, MAT.trunk, '#22c55e', true);
+  }
+
+  function addBeachLoungerSet(x, z, canMat) {
+    addCylinder(x, 0.45, z, 0.85, 0.9, MAT.boardwalk, '#fbbf24', true);
+    addCylinder(x, 1.35, z, 0.06, 2.7, MAT.trimWhite, null, false);
+    const canopy = new THREE.Mesh(coneGeo, canMat);
+    canopy.position.set(x, 2.75, z);
+    canopy.scale.set(2.3, 0.85, 2.3);
+    scene.add(canopy);
+
+    addCylinder(x - 1.35, 0.28, z, 0.42, 0.56, MAT.dark, null, true);
+    addCylinder(x + 1.35, 0.28, z, 0.42, 0.56, MAT.dark, null, true);
+  }
+
+  // === 4. GROUND, BOUNDARY WALLS, HIGHWAY, BUILDINGS & BEACH ===
+  addBox(0, -0.5, (BACK_Z + FRONT_Z) * 0.5, HALF_X * 2 + 4, 1.0, BACK_Z - FRONT_Z + 8, MAT.sand, '#f3d59b', true);
+  addBox(0, 0.02, -14.5, HALF_X * 2, 0.04, 6.5, MAT.wetSand, '#eab308', false);
+
+  const seaMesh = new THREE.Mesh(boxGeo, MAT.seaWater);
+  seaMesh.position.set(0, -0.22, -52);
+  seaMesh.scale.set(160, 0.25, 68);
+  scene.add(seaMesh);
+  addBox(0, -0.65, -52, 160, 0.4, 68, MAT.seaDeep, '#0284c7', false);
+
+  const foamMesh = new THREE.Mesh(boxGeo, MAT.foam);
+  foamMesh.position.set(0, 0.04, -17.8);
+  foamMesh.scale.set(HALF_X * 2, 0.03, 1.8);
+  scene.add(foamMesh);
+  radarShapes.push({ x: 0, z: -50, w: HALF_X * 2, d: 36, color: '#0284c7' });
+
+  // Boundary Walls (West, East, Rear South)
+  const BW_H = 12.5;
+  const BW_T = 1.6;
+  const spanZ = BACK_Z - FRONT_Z;
+  const midZ = (BACK_Z + FRONT_Z) * 0.5;
+
+  addBox(0, BW_H * 0.5, BACK_Z + BW_T * 0.5, HALF_X * 2 + BW_T * 2, BW_H, BW_T, MAT.boundaryWall, '#1e3a8a', true);
+  addBox(0, BW_H + 0.22, BACK_Z + BW_T * 0.5, HALF_X * 2 + BW_T * 2.3, 0.44, BW_T + 0.3, MAT.boundaryTrim, null, false);
+
+  addBox(-HALF_X - BW_T * 0.5, BW_H * 0.5, midZ, BW_T, BW_H, spanZ, MAT.boundaryWall, '#1e3a8a', true);
+  addBox(-HALF_X - BW_T * 0.5, BW_H + 0.22, midZ, BW_T + 0.3, 0.44, spanZ, MAT.boundaryTrim, null, false);
+
+  addBox( HALF_X + BW_T * 0.5, BW_H * 0.5, midZ, BW_T, BW_H, spanZ, MAT.boundaryWall, '#1e3a8a', true);
+  addBox( HALF_X + BW_T * 0.5, BW_H + 0.22, midZ, BW_T + 0.3, 0.44, spanZ, MAT.boundaryTrim, null, false);
+
+  // Highway at the back (z = 64) + Sidewalks + Colorful Kiosks
+  addBox(0, 0.05, 64, HALF_X * 2, 0.1, 9.5, MAT.roadAsphalt, '#334155', false);
+  addBox(0, 0.09, 58.6, HALF_X * 2, 0.18, 1.4, MAT.sidewalk, '#cbd5e1', true);
+  addBox(0, 0.09, 69.4, HALF_X * 2, 0.18, 1.4, MAT.sidewalk, '#cbd5e1', true);
+
+  function buildHighwayKiosk(kx, kz, kw, kd, mat) {
+    addBox(kx, 0.1, kz, kw, 0.2, kd, MAT.cafeFloor, null, true);
+    addWallWithOpenings(kx, 0.2, kz - kd * 0.5, kw, 3.2, 0.5, 'x', mat, [
+      { pos: -3.2, width: 2.0, bottom: 0.9, top: 2.4, windowGlass: true },
+      { pos:  0.0, width: 2.8, bottom: 0.0, top: 2.7 },
+      { pos:  3.2, width: 2.0, bottom: 0.9, top: 2.4, windowGlass: true }
+    ]);
+    addWallWithOpenings(kx, 0.2, kz + kd * 0.5, kw, 3.2, 0.5, 'x', mat, [
+      { pos: -2.2, width: 2.2, bottom: 0.95, top: 2.45, windowGlass: true },
+      { pos:  2.2, width: 2.2, bottom: 0.95, top: 2.45, windowGlass: true }
+    ]);
+    addBox(kx - kw * 0.5, 1.8, kz, 0.5, 3.2, kd, mat);
+    addBox(kx + kw * 0.5, 1.8, kz, 0.5, 3.2, kd, mat);
+    addBox(kx, 3.55, kz, kw + 0.5, 0.3, kd + 0.5, MAT.trimWhite, '#f97316');
+  }
+  buildHighwayKiosk(-33, 72.8, 11, 4.4, MAT.wallCoral);
+  buildHighwayKiosk( 33, 72.8, 11, 4.4, MAT.wallSky);
+
+  // Wooden Pier & Coastal Boardwalk
+  addBox(0, 0.35, -24, 5.4, 0.35, 24, MAT.boardwalk, '#d97706', true);
+  for (let pz = -34; pz <= -14; pz += 5) {
+    addBox(-2.4, -0.2, pz, 0.45, 1.5, 0.45, MAT.trunk, null, false);
+    addBox( 2.4, -0.2, pz, 0.45, 1.5, 0.45, MAT.trunk, null, false);
+  }
+  addBox(0, 0.04, 23, HALF_X * 2, 0.08, 6.0, MAT.boardwalk, '#b47b44', true);
+
+  // Beach Hangout Sets
+  addBeachLoungerSet(-36, -5, MAT.umbrellaTea);
+  addBeachLoungerSet(-20, -4, MAT.umbrellaRed);
+  addBeachLoungerSet(-6,  -5, MAT.umbrellaYel);
+  addBeachLoungerSet( 8,  -4, MAT.umbrellaTea);
+  addBeachLoungerSet( 22, -6, MAT.umbrellaRed);
+  addBeachLoungerSet( 36, -5, MAT.umbrellaYel);
+  addBeachLoungerSet(-34, 7, MAT.umbrellaYel);
+  addBeachLoungerSet(-14, 7, MAT.umbrellaTea);
+  addBeachLoungerSet( 14, 7, MAT.umbrellaYel);
+  addBeachLoungerSet( 34, 7, MAT.umbrellaRed);
+
+  // Beachfront Hangout Cafe with colorful windows
+  const cafeX = -16, cafeZ = 14, cafeW = 13, cafeD = 9, cafeH = 3.6;
+  addBox(cafeX, 0.08, cafeZ, cafeW, 0.16, cafeD, MAT.cafeFloor, '#fb923c', true);
+  for (const px of [-6.0, 0, 6.0]) {
+    for (const pz of [-4.0, 4.0]) {
+      addBox(cafeX + px, cafeH * 0.5, cafeZ + pz, 0.55, cafeH, 0.55, MAT.trimWhite);
+    }
+  }
+  addWallWithOpenings(cafeX - 6.0, 0.16, cafeZ, cafeD - 1.0, cafeH, 0.55, 'z', MAT.wallCoral, [
+    { pos: -2.0, width: 2.2, bottom: 0.9, top: 2.7, windowGlass: true },
+    { pos:  2.0, width: 2.2, bottom: 0.9, top: 2.7, windowGlass: true }
+  ]);
+  addBox(cafeX, cafeH + 0.22, cafeZ, cafeW + 0.8, 0.44, cafeD + 0.8, MAT.umbrellaYel, '#facc15');
+  addBox(cafeX - 2.5, 0.55, cafeZ - 1.8, 4.2, 1.1, 1.0, MAT.boardwalk, null, true);
+  addCylinder(cafeX + 2.2, 0.42, cafeZ + 1.2, 0.95, 0.84, MAT.boardwalk, null, true);
+  addCylinder(cafeX + 1.0, 0.28, cafeZ + 1.2, 0.38, 0.56, MAT.umbrellaRed, null, false);
+  addCylinder(cafeX + 3.4, 0.28, cafeZ + 1.2, 0.38, 0.56, MAT.umbrellaRed, null, false);
+
+  // Palm Trees
+  for (const [tx, tz, sc] of [
+    [-42, -2, 1.15], [-27, 2, 1.15], [-9, 11, 1.0], [4, 12, 1.2], [22, 11, 1.05], [42, -2, 1.15],
+    [-42, 20, 1.2], [-28, 21, 1.25], [27, 21, 1.2], [42, 20, 1.2],
+    [-43, 42, 1.15], [43, 42, 1.15], [-43, 68, 1.1], [43, 68, 1.1]
+  ]) {
+    addPalmTree(tx, 0, tz, sc);
+  }
+
+  // === ENTERABLE HIGH-RISE TOWERS — ZIG-ZAG (SWITCHBACK) STAIRWELL ===
+  // Stairwell shaft sits on the +X side of each tower and is split into two lanes:
+  //   Lane A (west lane): climbs from the SOUTH end (+Z) to the NORTH end (-Z)   -> even floors (0->1, 2->3, ...)
+  //   Lane B (east lane): climbs from the NORTH end (-Z) to the SOUTH end (+Z)   -> odd floors  (1->2, 3->4, ...)
+  // Each floor level has a landing (bordes) at the end where the flight arrives, connected to the room
+  // through a doorway. The shaft is open overhead above each flight, so there is always headroom.
+  function buildEnterableHighRise(cfg) {
+    const {
+      x: tx, z: tz, w: tw, d: td, floors, floorH,
+      wallMat, accentMat, floorMat, radarCol
+    } = cfg;
+
+    const slabT = 0.4;
+    const wallT = 0.65;
+    const roomH = floorH - slabT;
+    const roofY = floors * floorH;
+
+    // Inner extents
+    const innerZmin = tz - td * 0.5 + wallT * 0.5;
+    const innerZmax = tz + td * 0.5 - wallT * 0.5;
+    const innerLen = innerZmax - innerZmin;
+
+    // Stair shaft (two lanes)
+    const shaftW = 5.6;
+    const shaftMaxX = tx + tw * 0.5 - wallT * 0.5;
+    const shaftMinX = shaftMaxX - shaftW;
+    const laneW = shaftW * 0.5;
+    const laneAx = shaftMinX + laneW * 0.5;
+    const laneBx = shaftMinX + laneW * 1.5;
+    const divX = shaftMinX + laneW;
+
+    const landingLen = 2.4;
+    const rampNorthZ = innerZmin + landingLen;
+    const rampSouthZ = innerZmax - landingLen;
+    const rampLen = rampSouthZ - rampNorthZ;
+    const rampMidZ = (rampNorthZ + rampSouthZ) * 0.5;
+
+    // Main room slab extents (everything west of the shaft)
+    const leftX = tx - tw * 0.5;
+    const mainRightX = shaftMinX + 0.15;
+    const mainW = mainRightX - leftX;
+    const mainCX = (leftX + mainRightX) * 0.5;
+
+    // Landing slab extents (shaft area)
+    const landX0 = mainRightX;
+    const landX1 = tx + tw * 0.5;
+    const landCX = (landX0 + landX1) * 0.5;
+    const landW = landX1 - landX0;
+
+    const addLandingSlab = (levelY, north, mat) => {
+      const z0 = north ? tz - td * 0.5 : rampSouthZ;
+      const z1 = north ? rampNorthZ : tz + td * 0.5;
+      addBox(landCX, levelY - slabT * 0.5, (z0 + z1) * 0.5, landW, slabT, z1 - z0, mat);
+    };
+
+    radarShapes.push({ x: tx, z: tz, w: tw, d: td, color: radarCol });
+    radarShapes.push({ x: (shaftMinX + shaftMaxX) * 0.5, z: rampMidZ, w: shaftW, d: rampLen, color: '#fde047' });
+
+    // ---- Rooms, walls & furniture per floor ----
+    for (let fl = 0; fl < floors; fl++) {
+      const baseY = fl * floorH;
+
+      // Front wall (-Z, facing beach) with colorful windows + wide door
+      addWallWithOpenings(tx, baseY, tz - td * 0.5, tw, roomH, wallT, 'x', wallMat, [
+        { pos: -tw * 0.26, width: 3.8, bottom: 0.0, top: 3.1 },
+        { pos:  0.0,       width: 2.2, bottom: 1.0, top: 2.85, windowGlass: true },
+        { pos:  tw * 0.28, width: 2.4, bottom: 1.0, top: 2.85, windowGlass: true }
+      ]);
+
+      // Back wall (+Z, facing highway) with colorful windows + door
+      addWallWithOpenings(tx, baseY, tz + td * 0.5, tw, roomH, wallT, 'x', wallMat, [
+        { pos:  0.0,       width: 3.8, bottom: 0.0, top: 3.1 },
+        { pos: -tw * 0.28, width: 2.4, bottom: 1.0, top: 2.85, windowGlass: true },
+        { pos:  tw * 0.28, width: 2.2, bottom: 1.0, top: 2.85, windowGlass: true }
+      ]);
+
+      // Left wall (-X)
+      addWallWithOpenings(tx - tw * 0.5, baseY, tz, td, roomH, wallT, 'z', accentMat, [
+        { pos: -td * 0.24, width: 2.6, bottom: 1.0, top: 2.9, windowGlass: true },
+        { pos:  td * 0.24, width: 2.6, bottom: 1.0, top: 2.9, windowGlass: true }
+      ]);
+
+      // Right wall (+X)
+      addWallWithOpenings(tx + tw * 0.5, baseY, tz, td, roomH, wallT, 'z', accentMat, [
+        { pos: -td * 0.24, width: 2.6, bottom: 1.0, top: 2.9, windowGlass: true },
+        { pos:  td * 0.24, width: 2.6, bottom: 1.0, top: 2.9, windowGlass: true }
+      ]);
+
+      // Wall between room and stair shaft, with a doorway at this floor's landing
+      // (even floors: landing at SOUTH end, odd floors: landing at NORTH end)
+      const landingNorth = (fl % 2 === 1);
+      const doorPos = (innerLen * 0.5 - landingLen * 0.5) * (landingNorth ? -1 : 1);
+      addWallWithOpenings(shaftMinX, baseY, tz, innerLen, roomH, 0.3, 'z', wallMat, [
+        { pos: doorPos, width: landingLen - 0.2, bottom: 0.0, top: 3.2 }
+      ]);
+
+      // Interior furniture in main room
+      addBox(mainCX - 1.2, baseY + 0.55, tz, 2.0, 1.1, 1.4, MAT.boardwalk, null, true);
+      addBox(mainCX + 1.4, baseY + 0.65, tz + td * 0.16, 1.5, 1.3, 1.5, accentMat, null, true);
+    }
+
+    // ---- Floor slabs: main room slab + landing slab for each level above ground ----
+    for (let L = 1; L <= floors; L++) {
+      const levelY = L * floorH;
+      const mat = (L === floors) ? MAT.trimWhite : floorMat;
+      addBox(mainCX, levelY - slabT * 0.5, tz, mainW, slabT, td, mat);
+
+      const north = (L % 2 === 1);
+      addLandingSlab(levelY, north, mat);
+      // On the roof also cover the opposite end of the shaft (it is the ceiling of the landing below)
+      if (L === floors) addLandingSlab(levelY, !north, mat);
+    }
+
+    // ---- Solid bases under the stairs at ground level (so nobody walks "inside" the stair blocks) ----
+    // North end (under the first landing)
+    addBox(landCX, roomH * 0.5, (tz - td * 0.5 + rampNorthZ) * 0.5, landW, roomH, rampNorthZ - (tz - td * 0.5), wallMat);
+    // Lane B (east lane) under its flight
+    addBox((divX + shaftMaxX) * 0.5, floorH * 0.5, rampMidZ, laneW, floorH, rampLen, accentMat);
+
+    // ---- Divider between lanes (full height) so lanes cannot be crossed mid-flight ----
+    addBox(divX, (roofY + 0.9) * 0.5, rampMidZ, 0.3, roofY + 0.9, rampLen, MAT.trimWhite);
+
+    // ---- Stair flights: alternate lane & direction every floor ----
+    for (let k = 0; k < floors; k++) {
+      const y0 = k * floorH;
+      const even = (k % 2 === 0);
+      const laneX = even ? laneAx : laneBx;
+      const dir = even ? -1 : +1; // even: south -> north (-Z), odd: north -> south (+Z)
+      addStairs(laneX, y0, rampMidZ, laneW, floorH, rampLen, 20, 'z', dir, MAT.wallGold, null);
+    }
+
+    // ---- Rooftop parapet & rail along the stair opening ----
+    addBox(shaftMinX, roofY + 0.45, rampMidZ, 0.3, 0.9, rampLen, accentMat);
+    addBox(tx, roofY + 0.45, tz - td * 0.5, tw + 0.6, 0.9, 0.4, accentMat);
+    addBox(tx, roofY + 0.45, tz + td * 0.5, tw + 0.6, 0.9, 0.4, accentMat);
+    addBox(tx - tw * 0.5, roofY + 0.45, tz, 0.4, 0.9, td + 0.6, accentMat);
+    addBox(tx + tw * 0.5, roofY + 0.45, tz, 0.4, 0.9, td + 0.6, accentMat);
+    addCylinder(mainCX, roofY + 0.42, tz, 1.1, 0.84, MAT.boardwalk, null, true);
+  }
+
+  buildEnterableHighRise({
+    x: -22, z: 42, w: 15, d: 14, floors: 4, floorH: 4.0,
+    wallMat: MAT.wallCream, accentMat: MAT.wallCoral, floorMat: MAT.towerFloor, radarCol: '#f97316'
+  });
+
+  buildEnterableHighRise({
+    x: 0, z: 43, w: 16, d: 15, floors: 5, floorH: 4.0,
+    wallMat: MAT.trimWhite, accentMat: MAT.wallSky, floorMat: MAT.towerFloor, radarCol: '#0ea5e9'
+  });
+
+  buildEnterableHighRise({
+    x: 22, z: 42, w: 15, d: 14, floors: 4, floorH: 4.0,
+    wallMat: MAT.wallCream, accentMat: MAT.wallMint, floorMat: MAT.towerFloor, radarCol: '#10b981'
+  });
+
+  // === 5. PLAYER CONTROLLER & SMOOTH STAIR/COLLISION PHYSICS ===
+  const player = {
+    pos: new THREE.Vector3(0, 0.05, 64),
+    vel: new THREE.Vector3(0, 0, 0),
+    yaw: Math.PI,
+    pitch: 0,
+    radius: 0.45,
+    height: 1.68,
+    eyeHeight: 1.54,
+    onGround: false,
+    flyMode: false
+  };
+
+  const TELEPORTS = {
+    highway:    { x: 0,   y: 0.1,  z: 64,   yaw: Math.PI },
+    hangout:    { x: -16, y: 0.2,  z: 14,   yaw: -Math.PI / 2 },
+    beach:      { x: 0,   y: 0.05, z: -6,   yaw: Math.PI },
+    pier:       { x: 0,   y: 0.55, z: -26,  yaw: 0 },
+    tower1_top: { x: -24, y: 16.1, z: 42,   yaw: Math.PI },
+    tower2_top: { x: -2,  y: 20.1, z: 43,   yaw: Math.PI },
+    tower3_top: { x: 20,  y: 16.1, z: 42,   yaw: Math.PI }
+  };
+
+  function teleportTo(key) {
+    const t = TELEPORTS[key];
+    if (!t) return;
+    player.pos.set(t.x, t.y, t.z);
+    player.vel.set(0, 0, 0);
+    player.yaw = t.yaw;
+    player.pitch = 0;
+  }
+
+  // Pick the stair ramp whose surface is closest to the player's feet.
+  // (Flights of different floors share the same footprint, so height decides which one applies.)
+  function getRampHeightAt(px, pz, py) {
+    let bestY = null, bestD = Infinity;
+    for (let i = 0; i < stairRamps.length; i++) {
+      const sr = stairRamps[i];
+      if (px >= sr.minX && px <= sr.maxX && pz >= sr.minZ && pz <= sr.maxZ) {
+        const coord = sr.axis === 'x' ? px : pz;
+        const span = sr.endPos - sr.startPos;
+        const t = Math.max(0, Math.min(1, span === 0 ? 1 : (coord - sr.startPos) / span));
+        const ry = sr.y0 + (sr.y1 - sr.y0) * t;
+        if (py > ry + 0.4 || py < ry - 0.65) continue;
+        const d = Math.abs(py - ry);
+        if (d < bestD) { bestD = d; bestY = ry; }
+      }
+    }
+    return bestY;
+  }
+
+  const STEP_UP = 0.5; // auto step-up height (curbs, slab edges, top of stairs)
+
+  function headClear(x, y, z, r, h) {
+    for (let i = 0; i < colliders.length; i++) {
+      const b = colliders[i];
+      if (!b.active) continue;
+      if (x + r <= b.minX || x - r >= b.maxX) continue;
+      if (z + r <= b.minZ || z - r >= b.maxZ) continue;
+      if (y + h <= b.minY + 0.02 || y >= b.maxY - 0.02) continue;
+      return false;
+    }
+    return true;
+  }
+
+  function moveAxis(axis, dt, r, h) {
+    const isX = axis === 'x';
+    player.pos[axis] += player.vel[axis] * dt;
+    for (let i = 0; i < colliders.length; i++) {
+      const b = colliders[i];
+      if (!b.active) continue;
+      if (player.pos.y + h <= b.minY + 0.02 || player.pos.y >= b.maxY - 0.02) continue;
+      const other = isX ? player.pos.z : player.pos.x;
+      const minO = isX ? b.minZ : b.minX, maxO = isX ? b.maxZ : b.maxX;
+      if (other + r <= minO || other - r >= maxO) continue;
+      const minA = isX ? b.minX : b.minZ, maxA = isX ? b.maxX : b.maxZ;
+      const p = player.pos[axis];
+      if (p + r > minA && p - r < maxA) {
+        // Low obstacle (slab edge at top of stairs, curb...) -> step up onto it
+        const rise = b.maxY - player.pos.y;
+        if (rise > 0 && rise <= STEP_UP && headClear(player.pos.x, b.maxY, player.pos.z, r, h)) {
+          player.pos.y = b.maxY;
+          continue;
+        }
+        const v = player.vel[axis];
+        if (v > 0) player.pos[axis] = minA - r;
+        else if (v < 0) player.pos[axis] = maxA + r;
+      }
+    }
+  }
+
+  function resolveCollisions(dt) {
+    if (player.flyMode) {
+      player.pos.addScaledVector(player.vel, dt);
+      return;
+    }
+
+    const r = player.radius, h = player.height;
+
+    moveAxis('x', dt, r, h);
+    moveAxis('z', dt, r, h);
+
+    player.pos.y += player.vel.y * dt;
+    player.onGround = false;
+
+    const rampY = getRampHeightAt(player.pos.x, player.pos.z, player.pos.y);
+    if (rampY !== null && player.vel.y <= 0) {
+      player.pos.y = rampY;
+      player.vel.y = 0;
+      player.onGround = true;
+    }
+
+    for (let i = 0; i < colliders.length; i++) {
+      const b = colliders[i];
+      if (!b.active) continue;
+      if (player.pos.x + r <= b.minX || player.pos.x - r >= b.maxX) continue;
+      if (player.pos.z + r <= b.minZ || player.pos.z - r >= b.maxZ) continue;
+      if (player.pos.y < b.maxY && player.pos.y + h > b.minY) {
+        if (player.vel.y <= 0 && player.pos.y >= b.maxY - 0.75) {
+          player.pos.y = b.maxY;
+          player.vel.y = 0;
+          player.onGround = true;
+        } else if (player.vel.y > 0 && player.pos.y + h <= b.minY + 0.75) {
+          player.pos.y = b.minY - h;
+          player.vel.y = 0;
+        }
+      }
+    }
+
+    const minFloorY = player.pos.z < -17.5 ? -0.52 : 0.0;
+    if (player.pos.y < minFloorY) {
+      player.pos.y = minFloorY;
+      player.vel.y = 0;
+      player.onGround = true;
+    }
+  }
+
+  // === 6. INPUT CONTROLS ===
+  const keys = {};
+  window.addEventListener('keydown', e => {
+    keys[e.code] = true;
+    if (e.code === 'Space' && !player.flyMode && player.onGround) { player.vel.y = 9.5; player.onGround = false; }
+    if (e.code === 'KeyF') toggleFlyMode();
+  });
+  window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+  renderer.domElement.addEventListener('mousedown', () => {
+    if (document.pointerLockElement !== renderer.domElement && renderer.domElement.requestPointerLock) {
+      renderer.domElement.requestPointerLock();
+    }
+  });
+  window.addEventListener('mousemove', e => {
+    if (document.pointerLockElement === renderer.domElement) {
+      player.yaw -= e.movementX * 0.0024;
+      player.pitch = Math.max(-1.45, Math.min(1.45, player.pitch - e.movementY * 0.0024));
+    }
+  });
+
+  const joyZone = document.getElementById('joy-zone');
+  const joyKnob = document.getElementById('joy-knob');
+  let joyId = null, joyX = 0, joyY = 0;
+
+  function updateJoy(touch) {
+    const rect = joyZone.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
+    const maxR = rect.width * 0.38;
+    let dx = touch.clientX - cx, dy = touch.clientY - cy;
+    const dist = Math.hypot(dx, dy);
+    if (dist > maxR) { dx = (dx / dist) * maxR; dy = (dy / dist) * maxR; }
+    joyX = dx / maxR; joyY = dy / maxR;
+    joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+  }
+  joyZone.addEventListener('touchstart', e => { e.preventDefault(); const t = e.changedTouches[0]; joyId = t.identifier; updateJoy(t); }, { passive: false });
+  joyZone.addEventListener('touchmove', e => { e.preventDefault(); for (const t of e.changedTouches) if (t.identifier === joyId) updateJoy(t); }, { passive: false });
+  const resetJoy = e => { for (const t of e.changedTouches) if (t.identifier === joyId) { joyId = null; joyX = 0; joyY = 0; joyKnob.style.transform = 'translate(0,0)'; } };
+  joyZone.addEventListener('touchend', resetJoy);
+  joyZone.addEventListener('touchcancel', resetJoy);
+
+  const lookZone = document.getElementById('look-zone');
+  let lookId = null, lastLX = 0, lastLY = 0;
+  lookZone.addEventListener('touchstart', e => { e.preventDefault(); const t = e.changedTouches[0]; lookId = t.identifier; lastLX = t.clientX; lastLY = t.clientY; }, { passive: false });
+  lookZone.addEventListener('touchmove', e => {
+    e.preventDefault();
+    for (const t of e.changedTouches) {
+      if (t.identifier === lookId) {
+        player.yaw -= (t.clientX - lastLX) * 0.0055;
+        player.pitch = Math.max(-1.45, Math.min(1.45, player.pitch - (t.clientY - lastLY) * 0.0055));
+        lastLX = t.clientX; lastLY = t.clientY;
+      }
+    }
+  }, { passive: false });
+  const resetLook = e => { for (const t of e.changedTouches) if (t.identifier === lookId) lookId = null; };
+  lookZone.addEventListener('touchend', resetLook);
+  lookZone.addEventListener('touchcancel', resetLook);
+
+  document.getElementById('btn-jump').addEventListener('touchstart', e => {
+    e.preventDefault();
+    if (player.flyMode) player.vel.y = 10;
+    else if (player.onGround) { player.vel.y = 9.5; player.onGround = false; }
+  }, { passive: false });
+
+  const btnMode = document.getElementById('btn-mode');
+  function toggleFlyMode() {
+    player.flyMode = !player.flyMode;
+    player.vel.set(0, 0, 0);
+    btnMode.textContent = player.flyMode ? 'FLY' : 'WALK';
+    btnMode.classList.toggle('active', player.flyMode);
+    if (player.flyMode && player.pos.y < 3) player.pos.y = 8;
+  }
+  btnMode.addEventListener('click', toggleFlyMode);
+
+  document.querySelectorAll('.tp-btn').forEach(btn => btn.addEventListener('click', () => teleportTo(btn.dataset.tp)));
+  const hud = document.getElementById('hud');
+  document.getElementById('toggle-hud-btn').addEventListener('click', () => hud.classList.toggle('hidden'));
+
+  // === 7. MINIMAP RADAR & AREA CALLOUT ===
+  const radarCanvas = document.getElementById('radar');
+  const rCtx = radarCanvas.getContext('2d');
+  const zoneLabel = document.getElementById('zone-label');
+
+  function getAreaName(x, y, z) {
+    const fl = y > 1.0 ? ` • LT.${Math.max(2, Math.floor(y / 4) + 1)}` : '';
+    if (z >= 58) return 'JALAN RAYA BELAKANG';
+    if (z > 33) {
+      if (x < -11) return `TOWER BARAT${fl}`;
+      if (x >  11) return `TOWER TIMUR${fl}`;
+      return `TOWER UTAMA${fl}`;
+    }
+    if (z >= 10) return x < 0 ? 'KAFE NONGKRONG PANTAI' : 'AREA NONGKRONG PANTAI';
+    if (z >= -17.5) return 'PANTAI PASIR';
+    return 'DERMAGA & LAUT';
+  }
+
+  function drawRadar() {
+    const W = radarCanvas.width, H = radarCanvas.height;
+    rCtx.clearRect(0, 0, W, H);
+    rCtx.fillStyle = '#f3d59b';
+    rCtx.fillRect(0, 0, W, H);
+
+    const minX = -50, spanX = 100;
+    const minZ = -35, spanZ = 113;
+    const sx = W / spanX, sz = H / spanZ;
+
+    for (let i = 0; i < radarShapes.length; i++) {
+      const s = radarShapes[i];
+      rCtx.fillStyle = s.color;
+      rCtx.fillRect((s.x - s.w * 0.5 - minX) * sx, (s.z - s.d * 0.5 - minZ) * sz, Math.max(2, s.w * sx), Math.max(2, s.d * sz));
+    }
+
+    const px = (player.pos.x - minX) * sx;
+    const pz = (player.pos.z - minZ) * sz;
+    rCtx.save();
+    rCtx.translate(px, pz);
+    rCtx.rotate(-player.yaw);
+    rCtx.fillStyle = '#ef4444';
+    rCtx.beginPath(); rCtx.arc(0, 0, 3.8, 0, Math.PI * 2); rCtx.fill();
+    rCtx.restore();
+  }
+
+  // === 8. MAIN LOOP ===
+  let lastTime = performance.now();
+  const euler = new THREE.Euler(0, 0, 0, 'YXZ');
+
+  function animate(now) {
+    requestAnimationFrame(animate);
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+    const elapsed = now * 0.001;
+
+    seaMesh.position.y = -0.22 + Math.sin(elapsed * 2.2) * 0.06;
+    foamMesh.position.z = -17.8 + Math.sin(elapsed * 1.8) * 0.9;
+    for (let i = 0; i < palms.length; i++) {
+      palms[i].group.rotation.z = Math.sin(elapsed * 1.4 + palms[i].phase) * 0.03;
+    }
+
+    let forward = joyY, strafe = joyX;
+    if (keys['KeyW'] || keys['ArrowUp']) forward -= 1;
+    if (keys['KeyS'] || keys['ArrowDown']) forward += 1;
+    if (keys['KeyA'] || keys['ArrowLeft']) strafe -= 1;
+    if (keys['KeyD'] || keys['ArrowRight']) strafe += 1;
+    const mag = Math.hypot(forward, strafe);
+    if (mag > 1) { forward /= mag; strafe /= mag; }
+
+    const sinY = Math.sin(player.yaw), cosY = Math.cos(player.yaw);
+    const speed = player.flyMode ? 18 : 11.5;
+    player.vel.x = (strafe * cosY + forward * sinY) * speed;
+    player.vel.z = (-strafe * sinY + forward * cosY) * speed;
+
+    if (player.flyMode) {
+      let vy = 0;
+      if (keys['Space']) vy += 12;
+      if (keys['ShiftLeft']) vy -= 12;
+      player.vel.y = vy;
+    } else {
+      player.vel.y -= 24.0 * dt;
+    }
+
+    resolveCollisions(dt);
+
+    camera.position.set(player.pos.x, player.pos.y + player.eyeHeight, player.pos.z);
+    euler.set(player.pitch, player.yaw, 0);
+    camera.quaternion.setFromEuler(euler);
+
+    if (!hud.classList.contains('hidden')) {
+      zoneLabel.textContent = getAreaName(player.pos.x, player.pos.y, player.pos.z);
+      drawRadar();
+    }
+
+    renderer.render(scene, camera);
+  }
+
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  requestAnimationFrame(animate);
+})();
+</script>
+</body>
+</html>

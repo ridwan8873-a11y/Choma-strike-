@@ -1,0 +1,14 @@
+{
+  "appId": "com.chromastrike.fps",
+  "appName": "Chroma Strike 3D",
+  "webDir": "dist",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": true,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": true
+  }
+}
