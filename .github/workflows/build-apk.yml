@@ -32,7 +32,7 @@ jobs:
         uses: android-actions/setup-android@v3
 
       - name: Install Dependencies
-        run: npm ci || npm install
+        run: npm install --legacy-peer-deps
 
       - name: Typecheck & Build Web App
         run: |
@@ -41,7 +41,7 @@ jobs:
 
       - name: Prepare Capacitor & Android Project
         run: |
-          npm install @capacitor/core @capacitor/cli @capacitor/android
+          npm install @capacitor/core @capacitor/cli @capacitor/android --legacy-peer-deps
           npx cap add android || true
           npx cap sync android
 
@@ -50,7 +50,6 @@ jobs:
           MANIFEST_PATH="android/app/src/main/AndroidManifest.xml"
           if [ -f "$MANIFEST_PATH" ]; then
             sed -i 's/android:screenOrientation="[^"]*"/android:screenOrientation="sensorLandscape"/g' "$MANIFEST_PATH"
-            # If screenOrientation attribute wasn't already in activity, add it
             if ! grep -q 'android:screenOrientation=' "$MANIFEST_PATH"; then
               sed -i 's/<activity /<activity android:screenOrientation="sensorLandscape" /g' "$MANIFEST_PATH"
             fi
