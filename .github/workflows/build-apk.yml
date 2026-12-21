@@ -1,4 +1,4 @@
-name: Build Android APK (Chroma Strike 3D)
+name: Build Android APK (STRIKE ARENA)
 
 on:
   push:
@@ -47,16 +47,164 @@ jobs:
           npx cap add android || true
           npx cap sync android
 
-      - name: Configure Landscape Mode in AndroidManifest.xml
+      - name: Configure Landscape & True Immersive Fullscreen in Android Native Project
         run: |
-          MANIFEST_PATH="android/app/src/main/AndroidManifest.xml"
-          if [ -f "$MANIFEST_PATH" ]; then
-            sed -i 's/android:screenOrientation="[^"]*"/android:screenOrientation="sensorLandscape"/g' "$MANIFEST_PATH"
-            if ! grep -q 'android:screenOrientation=' "$MANIFEST_PATH"; then
-              sed -i 's/<activity /<activity android:screenOrientation="sensorLandscape" /g' "$MANIFEST_PATH"
-            fi
-            echo "Updated AndroidManifest.xml to sensorLandscape."
-          fi
+          python3 - << 'EOF'
+          import glob
+          import os
+          import re
+
+          # 1. AndroidManifest.xml -> Force sensorLandscape & configChanges
+          manifest_path = "android/app/src/main/AndroidManifest.xml"
+          if os.path.exists(manifest_path):
+              with open(manifest_path, "r", encoding="utf-8") as f:
+                  manifest = f.read()
+              if 'android:screenOrientation=' in manifest:
+                  manifest = re.sub(r'android:screenOrientation="[^"]*"', 'android:screenOrientation="sensorLandscape"', manifest)
+              else:
+                  manifest = manifest.replace('<activity ', '<activity android:screenOrientation="sensorLandscape" ', 1)
+              with open(manifest_path, "w", encoding="utf-8") as f:
+                  f.write(manifest)
+              print("Patched AndroidManifest.xml to sensorLandscape")
+
+          # 2. styles.xml -> Enable windowFullscreen + displayCutout shortEdges so clock/status bar never shows
+          styles_path = "android/app/src/main/res/values/styles.xml"
+          if os.path.exists(styles_path):
+              with open(styles_path, "r", encoding="utf-8") as f:
+                  styles = f.read()
+              fullscreen_items = (
+                  '        <item name="android:windowFullscreen">true</item>\n'
+                  '        <item name="android:windowNoTitle">true</item>\n'
+                  '        <item name="android:windowActionBar">false</item>\n'
+                  '        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>\n'
+              )
+              if "android:windowFullscreen" not in styles:
+                  if "AppTheme.NoActionBar" in styles:
+                      styles = re.sub(
+                          r'(<style\s+name="AppTheme\.NoActionBar(?:Launch)?"[^>]*>)',
+                          r'\1\n' + fullscreen_items,
+                          styles
+                      )
+                  elif '<style name="AppTheme"' in styles:
+                      styles = re.sub(
+                          r'(<style\s+name="AppTheme"[^>]*>)',
+                          r'\1\n' + fullscreen_items,
+                          styles,
+                          count=1
+                      )
+                  with open(styles_path, "w", encoding="utf-8") as f:
+                      f.write(styles)
+              print("Patched styles.xml with fullscreen & shortEdges cutout mode")
+
+          # 3. MainActivity.java -> Enforce sticky immersive mode hiding top clock & bottom navigation bar
+          main_activities = glob.glob("android/app/src/main/java/**/MainActivity.java", recursive=True)
+          for ma_path in main_activities:
+              with open(ma_path, "r", encoding="utf-8") as f:
+                  code = f.read()
+
+              if "enableImmersiveMode" in code:
+                  continue
+
+              needed_imports = [
+                  "import android.os.Build;",
+                  "import android.os.Bundle;",
+                  "import android.view.View;",
+                  "import android.view.WindowManager;",
+                  "import androidx.core.view.WindowCompat;",
+                  "import androidx.core.view.WindowInsetsCompat;",
+                  "import androidx.core.view.WindowInsetsControllerCompat;",
+              ]
+              imports_block = "\n".join(imp for imp in needed_imports if imp not in code)
+              if imports_block:
+                  code = re.sub(r'(package\s+[^;]+;\s*)', r'\1\n' + imports_block + "\n", code, count=1)
+
+              methods_to_add = []
+              if "onCreate(" in code:
+                  code = re.sub(r'(super\.onCreate\([^)]*\);\s*)', r'\1\n        enableImmersiveMode();', code, count=1)
+              else:
+                  methods_to_add.append("\n".join([
+                      "",
+                      "    @Override",
+                      "    public void onCreate(Bundle savedInstanceState) {",
+                      "        super.onCreate(savedInstanceState);",
+                      "        enableImmersiveMode();",
+                      "    }",
+                  ]))
+
+              if "onResume(" in code:
+                  code = re.sub(r'(super\.onResume\([^)]*\);\s*)', r'\1\n        enableImmersiveMode();', code, count=1)
+              else:
+                  methods_to_add.append("\n".join([
+                      "",
+                      "    @Override",
+                      "    public void onResume() {",
+                      "        super.onResume();",
+                      "        enableImmersiveMode();",
+                      "    }",
+                  ]))
+
+              if "onWindowFocusChanged(" in code:
+                  code = re.sub(
+                      r'(super\.onWindowFocusChanged\([^)]*\);\s*)',
+                      r'\1\n        if (hasFocus) { enableImmersiveMode(); }',
+                      code,
+                      count=1
+                  )
+              else:
+                  methods_to_add.append("\n".join([
+                      "",
+                      "    @Override",
+                      "    public void onWindowFocusChanged(boolean hasFocus) {",
+                      "        super.onWindowFocusChanged(hasFocus);",
+                      "        if (hasFocus) {",
+                      "            enableImmersiveMode();",
+                      "        }",
+                      "    }",
+                  ]))
+
+              methods_to_add.append("\n".join([
+                  "",
+                  "    private void enableImmersiveMode() {",
+                  "        try {",
+                  "            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {",
+                  "                WindowManager.LayoutParams lp = getWindow().getAttributes();",
+                  "                lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;",
+                  "                getWindow().setAttributes(lp);",
+                  "            }",
+                  "            getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);",
+                  "            WindowCompat.setDecorFitsSystemWindows(getWindow(), false);",
+                  "            WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(",
+                  "                getWindow(),",
+                  "                getWindow().getDecorView()",
+                  "            );",
+                  "            if (controller != null) {",
+                  "                controller.setSystemBarsBehavior(",
+                  "                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE",
+                  "                );",
+                  "                controller.hide(WindowInsetsCompat.Type.systemBars());",
+                  "            }",
+                  "            getWindow().getDecorView().setSystemUiVisibility(",
+                  "                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY",
+                  "                | View.SYSTEM_UI_FLAG_LAYOUT_STABLE",
+                  "                | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION",
+                  "                | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN",
+                  "                | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION",
+                  "                | View.SYSTEM_UI_FLAG_FULLSCREEN",
+                  "            );",
+                  "        } catch (Exception ignored) {",
+                  "        }",
+                  "    }",
+                  "}",
+                  "",
+              ]))
+
+              last_brace = code.rfind("}")
+              if last_brace != -1:
+                  code = code[:last_brace] + "\n".join(methods_to_add)
+                  with open(ma_path, "w", encoding="utf-8") as f:
+                      f.write(code)
+                  print(f"Patched {ma_path} with sticky immersive fullscreen")
+          EOF
 
       - name: Build Debug APK with Gradle
         working-directory: android
@@ -67,7 +215,7 @@ jobs:
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ChromaStrike-3D-Android-APK
+          name: StrikeArena-Android-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14

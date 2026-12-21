@@ -482,7 +482,7 @@ export default function App() {
     setGameState('menu');
   };
   return (
-    <main className="relative w-screen h-screen overflow-hidden bg-[#0a0c14] select-none touch-none">
+    <main className="fixed inset-0 w-full h-[100dvh] overflow-hidden bg-[#0a0c14] select-none touch-none">
       <div
         ref={canvasMountRef}
         className={`absolute inset-0 w-full h-full ${

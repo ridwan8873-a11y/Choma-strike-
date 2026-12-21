@@ -195,7 +195,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
   const selectedRarity = RARITY_STYLE[selectedItem.rarity];
 
   return (
-    <div className="relative z-20 w-full h-full flex flex-col justify-between p-2.5 sm:p-4 lg:p-6 bg-slate-950/55 backdrop-blur-sm animate-shop-fade">
+    <div className="relative z-20 w-full h-full flex flex-col justify-between safe-screen-pad overflow-hidden bg-slate-950/55 backdrop-blur-sm animate-shop-fade">
       {/* NOT ENOUGH COINS / PURCHASE TOAST */}
       {toast && (
         <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 pointer-events-none">
@@ -217,15 +217,15 @@ export const ShopModal: React.FC<ShopModalProps> = ({
       )}
 
       {/* TOP LOBBY HEADER STRIP (Matches Reference 2 Top Bar) */}
-      <div className="flex items-center justify-between gap-2 shrink-0 mb-2 sm:mb-3 max-w-6xl w-full mx-auto">
-        <div className="inline-flex items-center gap-2 bg-[#1e3a6d]/95 border-2 border-white/25 rounded-2xl px-3 py-1 sm:px-4 sm:py-1.5 shadow-[0_4px_0_rgba(15,23,42,0.55)] -skew-x-6">
+      <div className="flex items-center justify-between gap-2 shrink-0 mb-1.5 sm:mb-3 [@media(max-height:520px)]:mb-1 max-w-6xl w-full mx-auto">
+        <div className="inline-flex items-center gap-2 bg-[#1e3a6d]/95 border-2 border-white/25 rounded-2xl px-3 py-1 [@media(max-height:520px)]:px-2.5 [@media(max-height:520px)]:py-0.5 [@media(max-height:520px)]:rounded-xl shadow-[0_4px_0_rgba(15,23,42,0.55)] -skew-x-6">
           <div className="skew-x-6 flex items-center gap-2">
-            <Crown className="w-5 h-5 sm:w-6 sm:h-6 text-[#facc15] fill-[#facc15] drop-shadow" />
+            <Crown className="w-5 h-5 sm:w-6 sm:h-6 [@media(max-height:520px)]:w-4 [@media(max-height:520px)]:h-4 text-[#facc15] fill-[#facc15] drop-shadow" />
             <div className="leading-none">
-              <div className="text-xs sm:text-base font-black uppercase tracking-tight text-white">
+              <div className="text-xs sm:text-base [@media(max-height:520px)]:text-[11px] font-black uppercase tracking-tight text-white">
                 STRIKE
               </div>
-              <div className="text-[11px] sm:text-sm font-black uppercase tracking-wider text-white -mt-0.5">
+              <div className="text-[11px] sm:text-sm [@media(max-height:520px)]:text-[10px] font-black uppercase tracking-wider text-white -mt-0.5">
                 ARENA
               </div>
             </div>
@@ -233,14 +233,14 @@ export const ShopModal: React.FC<ShopModalProps> = ({
         </div>
 
         <div className="flex items-center gap-2">
-          <div className="h-9 sm:h-10 pl-2.5 pr-1.5 rounded-xl bg-[#162d5c]/95 border-2 border-white/25 flex items-center gap-2 shadow-[0_4px_0_rgba(15,23,42,0.55)]">
-            <CoinsStackSvg className="w-5 h-5 shrink-0" />
+          <div className="h-9 sm:h-10 [@media(max-height:520px)]:h-8 pl-2.5 pr-1.5 rounded-xl bg-[#162d5c]/95 border-2 border-white/25 flex items-center gap-2 shadow-[0_4px_0_rgba(15,23,42,0.55)]">
+            <CoinsStackSvg className="w-5 h-5 [@media(max-height:520px)]:w-4 [@media(max-height:520px)]:h-4 shrink-0" />
             <span className="text-xs sm:text-sm font-black text-white tabular-nums min-w-[24px] text-right">
               {eventState.coins}
             </span>
             <button
               onClick={() => handleSelectCategory('currency')}
-              className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-gradient-to-b from-[#38bdf8] to-[#0284c7] hover:from-[#7dd3fc] hover:to-[#0ea5e9] border border-white/40 flex items-center justify-center cursor-pointer active:scale-95 transition-transform"
+              className="w-6 h-6 sm:w-7 sm:h-7 [@media(max-height:520px)]:w-5 [@media(max-height:520px)]:h-5 rounded-lg bg-gradient-to-b from-[#38bdf8] to-[#0284c7] hover:from-[#7dd3fc] hover:to-[#0ea5e9] border border-white/40 flex items-center justify-center cursor-pointer active:scale-95 transition-transform"
               title="Cara Mendapatkan Koin"
             >
               <Plus className="w-4 h-4 text-white" strokeWidth={3.5} />
@@ -252,7 +252,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
               soundEngine.playUiClick();
               onOpenSettings();
             }}
-            className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#1e3a6d]/95 hover:bg-[#2a5194] border-2 border-white/25 flex items-center justify-center shadow-[0_4px_0_rgba(15,23,42,0.55)] active:translate-y-0.5 transition-all cursor-pointer"
+            className="w-9 h-9 sm:w-10 sm:h-10 [@media(max-height:520px)]:w-8 [@media(max-height:520px)]:h-8 rounded-xl bg-[#1e3a6d]/95 hover:bg-[#2a5194] border-2 border-white/25 flex items-center justify-center shadow-[0_4px_0_rgba(15,23,42,0.55)] active:translate-y-0.5 transition-all cursor-pointer"
             title="Settings"
           >
             <SettingsIcon className="w-4 h-4 sm:w-5 sm:h-5 text-white" />
@@ -261,13 +261,13 @@ export const ShopModal: React.FC<ShopModalProps> = ({
       </div>
 
       {/* MAIN SHOP WINDOW CONTAINER (Matches Reference 2) */}
-      <div className="relative flex-1 min-h-0 max-w-6xl w-full mx-auto bg-gradient-to-b from-[#1a3a7a]/95 via-[#173066]/95 to-[#122552]/95 border-[3px] border-[#5289e8] rounded-2xl shadow-[0_20px_50px_rgba(0,0,0,0.65)] flex flex-col pt-7 sm:pt-9 px-2.5 pb-2.5 sm:px-4 sm:pb-4 animate-shop-panel">
+      <div className="relative flex-1 min-h-0 max-w-6xl w-full mx-auto bg-gradient-to-b from-[#1a3a7a]/95 via-[#173066]/95 to-[#122552]/95 border-[3px] border-[#5289e8] rounded-2xl shadow-[0_20px_50px_rgba(0,0,0,0.65)] flex flex-col pt-7 sm:pt-9 [@media(max-height:520px)]:pt-5 px-2.5 pb-2.5 sm:px-4 sm:pb-4 [@media(max-height:520px)]:pb-2 animate-shop-panel">
         {/* TOP BLUE ANGLED "SHOP" HEADER + TOP-RIGHT RED "X" CLOSE BUTTON */}
-        <div className="absolute -top-3.5 left-3 sm:left-4 z-10">
-          <div className="bg-gradient-to-b from-[#2f8fff] to-[#0d62df] border-2 border-[#82c6ff] rounded-xl px-4 py-1 sm:px-6 sm:py-1.5 shadow-[0_5px_0_#073b91] -skew-x-12 flex items-center">
+        <div className="absolute -top-3.5 [@media(max-height:520px)]:-top-2.5 left-3 sm:left-4 z-10">
+          <div className="bg-gradient-to-b from-[#2f8fff] to-[#0d62df] border-2 border-[#82c6ff] rounded-xl px-4 py-1 sm:px-6 sm:py-1.5 [@media(max-height:520px)]:px-3.5 [@media(max-height:520px)]:py-0.5 shadow-[0_5px_0_#073b91] -skew-x-12 flex items-center">
             <div className="skew-x-12 flex items-center gap-2">
-              <ShoppingCart className="w-5 h-5 sm:w-6 sm:h-6 text-white fill-white/15" strokeWidth={2.5} />
-              <span className="text-base sm:text-xl font-black uppercase tracking-wide text-white drop-shadow">
+              <ShoppingCart className="w-5 h-5 sm:w-6 sm:h-6 [@media(max-height:520px)]:w-4 [@media(max-height:520px)]:h-4 text-white fill-white/15" strokeWidth={2.5} />
+              <span className="text-base sm:text-xl [@media(max-height:520px)]:text-sm font-black uppercase tracking-wide text-white drop-shadow">
                 SHOP
               </span>
             </div>
@@ -279,16 +279,16 @@ export const ShopModal: React.FC<ShopModalProps> = ({
             soundEngine.playUiClick();
             onClose();
           }}
-          className="absolute -top-3 -right-2.5 sm:-right-3 z-10 w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-gradient-to-b from-[#fb546b] to-[#dc2626] hover:from-[#ff7085] hover:to-[#ef4444] border-2 border-[#fecdd3] flex items-center justify-center shadow-[0_4px_0_#7f1d1d] active:translate-y-0.5 transition-all cursor-pointer"
+          className="absolute -top-3 -right-2.5 sm:-right-3 [@media(max-height:520px)]:-top-2 [@media(max-height:520px)]:-right-2 z-10 w-10 h-10 sm:w-11 sm:h-11 [@media(max-height:520px)]:w-8 [@media(max-height:520px)]:h-8 rounded-xl bg-gradient-to-b from-[#fb546b] to-[#dc2626] hover:from-[#ff7085] hover:to-[#ef4444] border-2 border-[#fecdd3] flex items-center justify-center shadow-[0_4px_0_#7f1d1d] active:translate-y-0.5 transition-all cursor-pointer"
           title="Close Shop"
         >
-          <X className="w-6 h-6 text-white" strokeWidth={3.5} />
+          <X className="w-6 h-6 [@media(max-height:520px)]:w-5 [@media(max-height:520px)]:h-5 text-white" strokeWidth={3.5} />
         </button>
 
         {/* 3-COLUMN SHOP BODY */}
-        <div className="flex-1 min-h-0 flex flex-col sm:flex-row gap-2.5 sm:gap-3.5">
+        <div className="flex-1 min-h-0 flex flex-col sm:flex-row gap-2 sm:gap-3">
           {/* COLUMN 1: LEFT CATEGORIES RAIL */}
-          <div className="sm:w-36 lg:w-44 shrink-0 flex sm:flex-col gap-1.5 overflow-x-auto sm:overflow-visible pb-1 sm:pb-0">
+          <div className="sm:w-36 lg:w-44 [@media(max-height:520px)]:w-32 shrink-0 flex sm:flex-col gap-1.5 [@media(max-height:520px)]:gap-1 overflow-x-auto sm:overflow-y-auto pb-1 sm:pb-0">
             {CATEGORIES.map((cat) => {
               const Icon = cat.icon;
               const active = category === cat.id;
@@ -296,14 +296,14 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                 <button
                   key={cat.id}
                   onClick={() => handleSelectCategory(cat.id)}
-                  className={`min-h-[42px] sm:min-h-[48px] px-3 py-2 rounded-xl border-2 font-black text-[11px] sm:text-xs lg:text-sm uppercase tracking-wide flex items-center gap-2 shrink-0 sm:w-full transition-all duration-150 cursor-pointer active:scale-95 ${
+                  className={`min-h-[38px] sm:min-h-[44px] [@media(max-height:520px)]:min-h-[30px] [@media(max-height:520px)]:py-1 [@media(max-height:520px)]:px-2.5 px-3 py-1.5 rounded-xl border-2 font-black text-[11px] sm:text-xs lg:text-sm [@media(max-height:520px)]:text-[11px] uppercase tracking-wide flex items-center gap-2 shrink-0 sm:w-full transition-all duration-150 cursor-pointer active:scale-95 ${
                     active
-                      ? 'bg-gradient-to-b from-[#fde047] to-[#f59e0b] border-[#fef9c3] text-slate-950 shadow-[0_4px_0_#b45309]'
+                      ? 'bg-gradient-to-b from-[#fde047] to-[#f59e0b] border-[#fef9c3] text-slate-950 shadow-[0_3px_0_#b45309]'
                       : 'bg-gradient-to-b from-[#2c66c4] to-[#1e4a99] hover:from-[#3879df] hover:to-[#2457b3] border-[#6499f2]/65 text-white shadow-[0_3px_0_#0f2b63]'
                   }`}
                 >
                   <Icon
-                    className={`w-4 h-4 sm:w-5 sm:h-5 shrink-0 ${
+                    className={`w-4 h-4 sm:w-5 sm:h-5 [@media(max-height:520px)]:w-3.5 [@media(max-height:520px)]:h-3.5 shrink-0 ${
                       active ? 'text-slate-950' : 'text-white'
                     }`}
                   />
@@ -317,9 +317,9 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                 soundEngine.playUiClick();
                 onOpenEvent();
               }}
-              className="hidden sm:flex mt-auto min-h-[42px] px-3 py-2 rounded-xl bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-500 hover:to-red-500 border-2 border-amber-300/75 text-white font-black text-[11px] uppercase tracking-wider items-center justify-center gap-1.5 shadow-[0_3px_0_#7f1d1d] cursor-pointer active:scale-95 transition-transform"
+              className="hidden sm:flex mt-auto min-h-[38px] [@media(max-height:520px)]:min-h-[28px] [@media(max-height:520px)]:py-1 px-3 py-1.5 rounded-xl bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-500 hover:to-red-500 border-2 border-amber-300/75 text-white font-black text-[11px] [@media(max-height:520px)]:text-[10px] uppercase tracking-wider items-center justify-center gap-1.5 shadow-[0_3px_0_#7f1d1d] cursor-pointer active:scale-95 transition-transform shrink-0"
             >
-              <Trophy className="w-4 h-4 text-[#fde047] shrink-0" />
+              <Trophy className="w-3.5 h-3.5 text-[#fde047] shrink-0" />
               <span>EARN COINS</span>
             </button>
           </div>
@@ -417,7 +417,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                       <button
                         key={rf.id}
                         onClick={() => handleSelectRarity(rf.id)}
-                        className={`min-h-[34px] sm:min-h-[38px] px-3 sm:px-4 rounded-xl border-2 font-black text-[10px] sm:text-xs uppercase tracking-wider shrink-0 transition-all cursor-pointer active:scale-95 ${
+                        className={`min-h-[32px] sm:min-h-[36px] [@media(max-height:520px)]:min-h-[26px] [@media(max-height:520px)]:py-0.5 [@media(max-height:520px)]:px-2.5 px-3 sm:px-4 rounded-xl border-2 font-black text-[10px] sm:text-xs [@media(max-height:520px)]:text-[10px] uppercase tracking-wider shrink-0 transition-all cursor-pointer active:scale-95 ${
                           active
                             ? 'bg-gradient-to-b from-[#fde047] to-[#f59e0b] border-[#fef9c3] text-slate-950 shadow-[0_3px_0_#b45309]'
                             : 'bg-[#21458c] hover:bg-[#2a56ad] border-[#5285df]/60 text-white'
@@ -536,7 +536,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
 
           {/* COLUMN 3: RIGHT 3D ITEM PREVIEW PANEL (Matches Reference 2) */}
           <div
-            className={`sm:w-56 md:w-64 lg:w-72 shrink-0 rounded-xl border-2 p-2.5 sm:p-3 flex flex-col justify-between gap-2 relative overflow-hidden ${
+            className={`sm:w-52 md:w-60 lg:w-72 [@media(max-height:520px)]:w-48 shrink-0 rounded-xl border-2 p-2.5 sm:p-3 [@media(max-height:520px)]:p-2 flex flex-col justify-between gap-1.5 [@media(max-height:520px)]:gap-1 relative overflow-hidden ${
               selectedItem.rarity === 'legendary'
                 ? 'bg-gradient-to-b from-[#1d4ed8] via-[#2563eb] to-[#172554] border-amber-300 shadow-[0_0_26px_rgba(250,204,21,0.35)]'
                 : selectedItem.rarity === 'epic'
@@ -559,8 +559,8 @@ export const ShopModal: React.FC<ShopModalProps> = ({
 
             {/* TOP GOLDEN TITLE BANNER + RARITY */}
             <div className="relative z-10 flex flex-col items-center gap-1 shrink-0">
-              <div className="w-full bg-gradient-to-b from-[#fde047] to-[#eab308] border-2 border-[#fef9c3] rounded-xl px-3 py-1.5 text-center shadow-[0_4px_0_#a16207]">
-                <div className="text-xs sm:text-sm lg:text-base font-black text-slate-950 truncate leading-tight">
+              <div className="w-full bg-gradient-to-b from-[#fde047] to-[#eab308] border-2 border-[#fef9c3] rounded-xl px-2.5 py-1 [@media(max-height:520px)]:py-0.5 text-center shadow-[0_3px_0_#a16207]">
+                <div className="text-xs sm:text-sm lg:text-base [@media(max-height:520px)]:text-xs font-black text-slate-950 truncate leading-tight">
                   {selectedItem.previewTitle}
                 </div>
               </div>
@@ -578,19 +578,19 @@ export const ShopModal: React.FC<ShopModalProps> = ({
             </div>
 
             {/* LIVE INTERACTIVE 3D CHARACTER / WEAPON VIEWPORT */}
-            <div className="relative z-10 flex-1 min-h-[155px] sm:min-h-[180px] w-full">
+            <div className="relative z-10 flex-1 min-h-[90px] w-full">
               <ShopPreviewCanvas item={selectedItem} playerColor={playerColor} />
             </div>
 
             {/* BOTTOM DESCRIPTION, COIN PRICE & ACTION BUTTON */}
-            <div className="relative z-10 flex flex-col gap-1.5 shrink-0">
-              <div className="text-center text-[11px] sm:text-xs font-bold italic text-white/95 line-clamp-2 px-1">
+            <div className="relative z-10 flex flex-col gap-1 shrink-0">
+              <div className="text-center text-[10px] sm:text-xs font-bold italic text-white/95 line-clamp-2 [@media(max-height:520px)]:line-clamp-1 px-1">
                 {selectedItem.description}
               </div>
 
-              <div className="w-full bg-[#0b1f4a]/90 border border-white/20 rounded-xl px-3 py-1.5 flex items-center justify-center gap-2">
-                <CoinsStackSvg className="w-5 h-5 shrink-0" />
-                <span className="text-sm sm:text-base font-black text-white tabular-nums">
+              <div className="w-full bg-[#0b1f4a]/90 border border-white/20 rounded-xl px-3 py-1 [@media(max-height:520px)]:py-0.5 flex items-center justify-center gap-2">
+                <CoinsStackSvg className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
+                <span className="text-xs sm:text-base font-black text-white tabular-nums">
                   {selectedItem.price}
                 </span>
               </div>
@@ -598,14 +598,14 @@ export const ShopModal: React.FC<ShopModalProps> = ({
               <button
                 onClick={handlePrimaryAction}
                 disabled={selectedEquipped}
-                className={`w-full min-h-[44px] py-2 sm:py-2.5 px-4 rounded-xl border-2 font-black text-sm sm:text-base uppercase tracking-wider transition-all duration-150 ${
+                className={`w-full min-h-[40px] py-2 [@media(max-height:520px)]:min-h-[34px] [@media(max-height:520px)]:py-1 px-4 rounded-xl border-2 font-black text-xs sm:text-base [@media(max-height:520px)]:text-xs uppercase tracking-wider transition-all duration-150 ${
                   buttonPulse ? 'scale-95' : 'scale-100'
                 } ${
                   selectedEquipped
                     ? 'bg-[#1e3a6d] border-emerald-400/70 text-emerald-300 cursor-default shadow-[0_3px_0_#0f172a]'
                     : selectedOwned
-                      ? 'bg-gradient-to-b from-[#fde047] to-[#eab308] hover:from-[#fef08a] hover:to-[#facc15] border-[#fef9c3] text-slate-950 shadow-[0_5px_0_#a16207] active:translate-y-0.5 cursor-pointer'
-                      : 'bg-gradient-to-b from-[#4ade80] to-[#16a34a] hover:from-[#86efac] hover:to-[#22c55e] border-[#dcfce7] text-slate-950 shadow-[0_5px_0_#14532d] active:translate-y-0.5 cursor-pointer'
+                      ? 'bg-gradient-to-b from-[#fde047] to-[#eab308] hover:from-[#fef08a] hover:to-[#facc15] border-[#fef9c3] text-slate-950 shadow-[0_4px_0_#a16207] active:translate-y-0.5 cursor-pointer'
+                      : 'bg-gradient-to-b from-[#4ade80] to-[#16a34a] hover:from-[#86efac] hover:to-[#22c55e] border-[#dcfce7] text-slate-950 shadow-[0_4px_0_#14532d] active:translate-y-0.5 cursor-pointer'
                 }`}
               >
                 {selectedEquipped

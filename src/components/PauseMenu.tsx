@@ -21,8 +21,8 @@ export const PauseMenu: React.FC<PauseMenuProps> = ({
   const [showControlEditor, setShowControlEditor] = useState(false);
 
   return (
-    <div className="absolute inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4 sm:p-6 select-none">
-      <div className="bg-[#121420] border border-white/10 rounded-2xl p-5 sm:p-8 max-w-md w-full max-h-[90vh] overflow-y-auto shadow-2xl flex flex-col gap-4">
+    <div className="absolute inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center safe-screen-pad select-none">
+      <div className="bg-[#121420] border border-white/10 rounded-2xl p-5 sm:p-8 [@media(max-height:520px)]:p-4 max-w-md w-full max-h-[92dvh] overflow-y-auto shadow-2xl flex flex-col gap-4 [@media(max-height:520px)]:gap-2.5">
         <div className="text-center">
           <h2 className="text-2xl font-black font-mono tracking-tight text-white uppercase">
             MATCH PAUSED

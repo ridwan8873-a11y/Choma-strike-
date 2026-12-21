@@ -158,7 +158,7 @@ export const EventModal: React.FC<EventModalProps> = ({
   };
 
   return (
-    <div className="relative z-20 w-full h-full flex flex-col p-1.5 sm:p-2.5 lg:p-4 overflow-y-auto select-none font-sans text-white">
+    <div className="relative z-20 w-full h-full flex flex-col safe-screen-pad overflow-hidden select-none font-sans text-white">
       {/* Claim Feedback Banner */}
       {toastMsg && (
         <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-gradient-to-r from-amber-400 to-yellow-300 text-slate-900 font-black text-xs sm:text-sm px-4 py-2 rounded-xl border-2 border-white shadow-2xl whitespace-nowrap">
@@ -282,9 +282,9 @@ export const EventModal: React.FC<EventModalProps> = ({
           {/* Scrollable Body for Center Split + Bottom Hadiah Event on short phones */}
           <div className="flex-1 min-h-0 flex flex-col overflow-y-auto">
             {/* 2. Center Split: Low-Poly Battle Illustration (Left) + Mission Cards (Right) */}
-            <div className="sm:flex-1 sm:min-h-[215px] grid grid-cols-1 sm:grid-cols-12 gap-2 p-2 sm:p-2.5 bg-[#1a2f6b]">
+            <div className="sm:flex-1 sm:min-h-[160px] grid grid-cols-1 sm:grid-cols-12 gap-2 p-2 sm:p-2.5 bg-[#1a2f6b]">
               {/* Left Battle Illustration */}
-              <div className="sm:col-span-5 relative rounded-xl overflow-hidden border-2 border-sky-300/35 min-h-[145px] sm:min-h-[180px] shadow-inner">
+              <div className="sm:col-span-5 relative rounded-xl overflow-hidden border-2 border-sky-300/35 min-h-[125px] sm:min-h-[150px] shadow-inner">
               <ColorClashBannerCanvas />
 
               {/* Cartoon Headline inside Banner */}
