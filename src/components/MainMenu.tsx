@@ -352,18 +352,18 @@ export const MainMenu: React.FC<MainMenuProps> = ({
       {/* SCREEN 1: LOBBY (CHROMA STRIKE 3D Bold Mobile/PC Layout)  */}
       {/* ========================================================= */}
       {screen === 'lobby' && (
-        <div className="relative z-10 w-full h-full flex flex-col justify-between gap-1.5 [@media(min-height:520px)]:gap-3 safe-screen-pad overflow-hidden pointer-events-none">
+        <div className="relative z-10 w-full h-full flex flex-col justify-between gap-1 [@media(min-height:405px)]:gap-2 [@media(min-height:520px)]:gap-3 safe-screen-pad overflow-hidden pointer-events-none">
           {/* Top Bar: Top-Left Logo + Top-Right Coins/Settings & Players Online */}
           <div className="flex items-start justify-between gap-2 shrink-0">
             {/* Top-Left Logo: CHROMA STRIKE 3D */}
-            <div className="pointer-events-auto inline-flex items-center gap-2 sm:gap-2.5 bg-gradient-to-b from-[#234785]/95 to-[#162d5c]/95 border-2 border-[#5b8ae0]/70 rounded-2xl px-3.5 py-1 [@media(min-height:520px)]:px-5 [@media(min-height:520px)]:py-2 shadow-[0_5px_0_rgba(15,23,42,0.55)] -skew-x-6 backdrop-blur-sm">
+            <div className="pointer-events-auto inline-flex items-center gap-2 sm:gap-2.5 bg-gradient-to-b from-[#234785]/95 to-[#162d5c]/95 border-2 border-[#5b8ae0]/70 rounded-2xl px-4 py-1.5 [@media(min-height:520px)]:px-5 [@media(min-height:520px)]:py-2.5 shadow-[0_5px_0_rgba(15,23,42,0.55)] -skew-x-6 backdrop-blur-sm">
               <div className="skew-x-6 flex items-center gap-2 sm:gap-2.5">
-                <Crown className="w-5 h-5 sm:w-7 sm:h-7 [@media(min-height:520px)]:w-8 [@media(min-height:520px)]:h-8 text-[#facc15] fill-[#facc15] drop-shadow shrink-0" />
+                <Crown className="w-6 h-6 sm:w-7 sm:h-7 [@media(min-height:520px)]:w-9 [@media(min-height:520px)]:h-9 text-[#facc15] fill-[#facc15] drop-shadow shrink-0" />
                 <div className="leading-none">
-                  <div className="text-sm sm:text-lg [@media(min-height:520px)]:text-xl font-black tracking-tight uppercase text-white drop-shadow">
+                  <div className="text-base sm:text-xl [@media(min-height:520px)]:text-2xl font-black tracking-tight uppercase text-white drop-shadow">
                     CHROMA
                   </div>
-                  <div className="text-[11px] sm:text-base [@media(min-height:520px)]:text-lg font-black tracking-wider uppercase text-[#fde047] -mt-0.5">
+                  <div className="text-xs sm:text-base [@media(min-height:520px)]:text-xl font-black tracking-wider uppercase text-[#fde047] -mt-0.5">
                     STRIKE 3D
                   </div>
                 </div>
@@ -371,16 +371,16 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             </div>
 
             {/* Top-Right Cluster: Coins + Settings above Players Online */}
-            <div className="pointer-events-auto flex flex-col items-end gap-1 [@media(min-height:520px)]:gap-2">
+            <div className="pointer-events-auto flex flex-col items-end gap-1 [@media(min-height:405px)]:gap-1.5 [@media(min-height:520px)]:gap-2">
               <div className="flex items-center gap-2">
-                <div className="h-9 [@media(min-height:520px)]:h-11 pl-2.5 pr-1.5 rounded-xl bg-[#162d5c]/95 border-2 border-[#5b8ae0]/60 flex items-center gap-2 shadow-[0_4px_0_rgba(15,23,42,0.55)]">
+                <div className="h-10 [@media(min-height:405px)]:h-11 [@media(min-height:520px)]:h-12 pl-3 pr-1.5 rounded-xl bg-[#162d5c]/95 border-2 border-[#5b8ae0]/60 flex items-center gap-2 shadow-[0_4px_0_rgba(15,23,42,0.55)]">
                   <CoinsStackSvg className="w-5 h-5 sm:w-6 sm:h-6 shrink-0" />
-                  <span className="text-sm sm:text-base font-black text-white tabular-nums min-w-[24px] text-right">
+                  <span className="text-sm sm:text-base [@media(min-height:520px)]:text-lg font-black text-white tabular-nums min-w-[26px] text-right">
                     {eventState.coins}
                   </span>
                   <button
                     onClick={() => openShop('currency')}
-                    className="w-6 h-6 [@media(min-height:520px)]:w-8 [@media(min-height:520px)]:h-8 rounded-lg bg-gradient-to-b from-[#38bdf8] to-[#0284c7] hover:from-[#7dd3fc] hover:to-[#0ea5e9] border border-white/40 flex items-center justify-center cursor-pointer active:scale-95 transition-transform"
+                    className="w-7 h-7 [@media(min-height:520px)]:w-8 [@media(min-height:520px)]:h-8 rounded-lg bg-gradient-to-b from-[#38bdf8] to-[#0284c7] hover:from-[#7dd3fc] hover:to-[#0ea5e9] border border-white/40 flex items-center justify-center cursor-pointer active:scale-95 transition-transform"
                     title="Dapatkan Koin"
                   >
                     <Plus className="w-4 h-4 text-white" strokeWidth={3.5} />
@@ -392,17 +392,17 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                     soundEngine.playUiClick();
                     setScreen('settings');
                   }}
-                  className="w-9 h-9 [@media(min-height:520px)]:w-11 [@media(min-height:520px)]:h-11 rounded-xl bg-[#1e3a6d]/95 hover:bg-[#2a5194] border-2 border-[#5b8ae0]/60 flex items-center justify-center shadow-[0_4px_0_rgba(15,23,42,0.55)] active:translate-y-0.5 transition-all cursor-pointer"
+                  className="w-10 h-10 [@media(min-height:405px)]:w-11 [@media(min-height:405px)]:h-11 [@media(min-height:520px)]:w-12 [@media(min-height:520px)]:h-12 rounded-xl bg-[#1e3a6d]/95 hover:bg-[#2a5194] border-2 border-[#5b8ae0]/60 flex items-center justify-center shadow-[0_4px_0_rgba(15,23,42,0.55)] active:translate-y-0.5 transition-all cursor-pointer"
                   title="Settings"
                 >
-                  <SettingsIcon className="w-5 h-5 text-white" />
+                  <SettingsIcon className="w-5 h-5 [@media(min-height:520px)]:w-6 [@media(min-height:520px)]:h-6 text-white" />
                 </button>
               </div>
 
-              <div className="bg-[#162d5c]/92 border-2 border-[#5b8ae0]/50 rounded-xl px-3 py-0.5 [@media(min-height:520px)]:px-3.5 [@media(min-height:520px)]:py-1 shadow-[0_4px_0_rgba(15,23,42,0.45)] flex items-center gap-2 backdrop-blur-sm">
-                <Users className="w-4 h-4 text-white shrink-0" />
+              <div className="bg-[#162d5c]/92 border-2 border-[#5b8ae0]/50 rounded-xl px-3.5 py-0.5 [@media(min-height:520px)]:px-4 [@media(min-height:520px)]:py-1.5 shadow-[0_4px_0_rgba(15,23,42,0.45)] flex items-center gap-2 backdrop-blur-sm">
+                <Users className="w-4 h-4 sm:w-5 sm:h-5 text-white shrink-0" />
                 <div className="leading-tight text-center">
-                  <div className="text-[9px] [@media(min-height:520px)]:text-[10px] font-bold text-sky-100">Players Online</div>
+                  <div className="text-[9px] [@media(min-height:520px)]:text-[11px] font-bold text-sky-100">Players Online</div>
                   <div className="text-xs sm:text-sm [@media(min-height:520px)]:text-base font-black text-white tabular-nums leading-none">
                     0
                   </div>
@@ -411,30 +411,30 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             </div>
           </div>
 
-          {/* Middle Section: Bold Left Menu Stack + Right Quick Weapon Skin Bar */}
+          {/* Middle Section: Extra-Bold Left Menu Stack + Right Quick Weapon Skin Bar */}
           <div className="flex-1 min-h-0 flex items-center justify-between gap-2">
-            <div className="pointer-events-auto flex flex-col justify-center gap-1.5 [@media(min-height:520px)]:gap-2.5 w-44 sm:w-52 md:w-60 max-h-full">
-              {/* 1. PLAY (Most Prominent Yellow Button) */}
+            <div className="pointer-events-auto flex flex-col justify-center gap-1.5 [@media(min-height:405px)]:gap-2 [@media(min-height:520px)]:gap-2.5 w-52 sm:w-56 md:w-64 [@media(min-height:520px)]:w-72 max-h-full">
+              {/* 1. PLAY (Most Prominent Large Yellow Button) */}
               <button
                 onClick={() => {
                   soundEngine.playUiClick();
                   setScreen('select_room');
                 }}
-                className="w-full min-h-[40px] [@media(min-height:520px)]:min-h-[56px] py-1.5 [@media(min-height:520px)]:py-3 px-4 rounded-2xl bg-gradient-to-b from-[#fde047] to-[#facc15] hover:from-[#fef08a] hover:to-[#fde047] border-[3px] border-[#fef9c3] text-slate-900 font-black text-lg sm:text-xl [@media(min-height:520px)]:text-2xl tracking-wide flex items-center justify-center gap-2 shadow-[0_4px_0_#b45309,0_8px_18px_rgba(0,0,0,0.35)] active:translate-y-0.5 active:shadow-[0_2px_0_#b45309] transition-all cursor-pointer"
+                className="w-full min-h-[48px] [@media(min-height:405px)]:min-h-[56px] [@media(min-height:520px)]:min-h-[66px] py-1.5 [@media(min-height:520px)]:py-3 px-4 rounded-2xl bg-gradient-to-b from-[#fde047] to-[#facc15] hover:from-[#fef08a] hover:to-[#fde047] border-[3px] border-[#fef9c3] text-slate-900 font-black text-xl [@media(min-height:405px)]:text-2xl [@media(min-height:520px)]:text-3xl tracking-wide flex items-center justify-center gap-2.5 shadow-[0_4px_0_#b45309,0_8px_18px_rgba(0,0,0,0.35)] active:translate-y-0.5 active:shadow-[0_2px_0_#b45309] transition-all cursor-pointer"
               >
-                <Play className="w-5 h-5 sm:w-6 sm:h-6 [@media(min-height:520px)]:w-7 [@media(min-height:520px)]:h-7 fill-slate-900 text-slate-900 shrink-0" />
+                <Play className="w-6 h-6 [@media(min-height:520px)]:w-8 [@media(min-height:520px)]:h-8 fill-slate-900 text-slate-900 shrink-0" />
                 <span>PLAY</span>
               </button>
 
-              {/* 2. SHOP (Blue Button + Shopping Cart + Red New-Item Badge) */}
+              {/* 2. SHOP (Large Blue Button + Shopping Cart + Red New-Item Badge) */}
               <button
                 onClick={() => openShop('skins')}
-                className="relative w-full min-h-[36px] [@media(min-height:520px)]:min-h-[48px] py-1 [@media(min-height:520px)]:py-2.5 px-4 rounded-xl bg-gradient-to-b from-[#1d8cff] to-[#0a60dc] hover:from-[#389eff] hover:to-[#1572f0] border-2 border-[#7cc4ff] text-white font-black text-sm sm:text-base [@media(min-height:520px)]:text-lg tracking-wide uppercase flex items-center gap-2.5 shadow-[0_4px_0_#073a8d] active:translate-y-0.5 transition-all cursor-pointer"
+                className="relative w-full min-h-[42px] [@media(min-height:405px)]:min-h-[48px] [@media(min-height:520px)]:min-h-[56px] py-1 [@media(min-height:520px)]:py-2.5 px-4 rounded-xl bg-gradient-to-b from-[#1d8cff] to-[#0a60dc] hover:from-[#389eff] hover:to-[#1572f0] border-2 border-[#7cc4ff] text-white font-black text-base [@media(min-height:405px)]:text-lg [@media(min-height:520px)]:text-xl tracking-wide uppercase flex items-center gap-2.5 shadow-[0_4px_0_#073a8d] active:translate-y-0.5 transition-all cursor-pointer"
               >
-                <ShoppingCart className="w-4 h-4 sm:w-5 sm:h-5 [@media(min-height:520px)]:w-6 [@media(min-height:520px)]:h-6 text-white shrink-0" strokeWidth={2.4} />
+                <ShoppingCart className="w-5 h-5 [@media(min-height:520px)]:w-6 [@media(min-height:520px)]:h-6 text-white shrink-0" strokeWidth={2.5} />
                 <span>SHOP</span>
                 {unseenShopCount > 0 && (
-                  <span className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1 rounded-full bg-red-600 border-2 border-white text-white text-[10px] font-black flex items-center justify-center shadow-md tabular-nums">
+                  <span className="absolute -top-1.5 -right-1.5 min-w-[22px] h-5 px-1.5 rounded-full bg-red-600 border-2 border-white text-white text-[10px] font-black flex items-center justify-center shadow-md tabular-nums">
                     {unseenShopCount}
                   </span>
                 )}
@@ -446,7 +446,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                   soundEngine.playUiClick();
                   setScreen('weapons');
                 }}
-                className="w-full min-h-[31px] [@media(min-height:520px)]:min-h-[44px] py-1 [@media(min-height:520px)]:py-2 px-4 rounded-xl bg-gradient-to-b from-[#2b4c8a] to-[#1d3768] hover:from-[#365ca3] hover:to-[#244480] border-2 border-[#5c86cf]/65 text-white font-black text-xs sm:text-sm tracking-wider uppercase flex items-center gap-2.5 shadow-[0_3px_0_rgba(15,23,42,0.55)] active:translate-y-0.5 transition-all cursor-pointer"
+                className="w-full min-h-[36px] [@media(min-height:405px)]:min-h-[42px] [@media(min-height:520px)]:min-h-[48px] py-1 [@media(min-height:520px)]:py-2 px-4 rounded-xl bg-gradient-to-b from-[#2b4c8a] to-[#1d3768] hover:from-[#365ca3] hover:to-[#244480] border-2 border-[#5c86cf]/65 text-white font-black text-xs sm:text-sm [@media(min-height:520px)]:text-base tracking-wider uppercase flex items-center gap-2.5 shadow-[0_3px_0_rgba(15,23,42,0.55)] active:translate-y-0.5 transition-all cursor-pointer"
               >
                 <svg
                   viewBox="0 0 24 24"
@@ -464,7 +464,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                   soundEngine.playUiClick();
                   setScreen('settings');
                 }}
-                className="w-full min-h-[31px] [@media(min-height:520px)]:min-h-[44px] py-1 [@media(min-height:520px)]:py-2 px-4 rounded-xl bg-gradient-to-b from-[#2b4c8a] to-[#1d3768] hover:from-[#365ca3] hover:to-[#244480] border-2 border-[#5c86cf]/65 text-white font-black text-xs sm:text-sm tracking-wider uppercase flex items-center gap-2.5 shadow-[0_3px_0_rgba(15,23,42,0.55)] active:translate-y-0.5 transition-all cursor-pointer"
+                className="w-full min-h-[36px] [@media(min-height:405px)]:min-h-[42px] [@media(min-height:520px)]:min-h-[48px] py-1 [@media(min-height:520px)]:py-2 px-4 rounded-xl bg-gradient-to-b from-[#2b4c8a] to-[#1d3768] hover:from-[#365ca3] hover:to-[#244480] border-2 border-[#5c86cf]/65 text-white font-black text-xs sm:text-sm [@media(min-height:520px)]:text-base tracking-wider uppercase flex items-center gap-2.5 shadow-[0_3px_0_rgba(15,23,42,0.55)] active:translate-y-0.5 transition-all cursor-pointer"
               >
                 <SettingsIcon className="w-4 h-4 sm:w-5 sm:h-5 text-white shrink-0" />
                 <span>SETTINGS</span>
@@ -476,21 +476,21 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                   soundEngine.playUiClick();
                   setScreen('controls');
                 }}
-                className="w-full min-h-[31px] [@media(min-height:520px)]:min-h-[44px] py-1 [@media(min-height:520px)]:py-2 px-4 rounded-xl bg-gradient-to-b from-[#2b4c8a] to-[#1d3768] hover:from-[#365ca3] hover:to-[#244480] border-2 border-[#5c86cf]/65 text-white font-black text-xs sm:text-sm tracking-wider uppercase flex items-center gap-2.5 shadow-[0_3px_0_rgba(15,23,42,0.55)] active:translate-y-0.5 transition-all cursor-pointer"
+                className="w-full min-h-[36px] [@media(min-height:405px)]:min-h-[42px] [@media(min-height:520px)]:min-h-[48px] py-1 [@media(min-height:520px)]:py-2 px-4 rounded-xl bg-gradient-to-b from-[#2b4c8a] to-[#1d3768] hover:from-[#365ca3] hover:to-[#244480] border-2 border-[#5c86cf]/65 text-white font-black text-xs sm:text-sm [@media(min-height:520px)]:text-base tracking-wider uppercase flex items-center gap-2.5 shadow-[0_3px_0_rgba(15,23,42,0.55)] active:translate-y-0.5 transition-all cursor-pointer"
               >
                 <Info className="w-4 h-4 sm:w-5 sm:h-5 text-white shrink-0" />
                 <span>ABOUT</span>
               </button>
             </div>
 
-            {/* Right-Side Weapon Skin Quick Switcher (Compact 2-col grid on short landscape so it never collides with Players Online or START MATCH) */}
+            {/* Right-Side Weapon Skin Quick Switcher (Bounded by max-h-full so it never collides with Players Online or START MATCH) */}
             {(eventState.equippedLegendaryRifle ||
               eventState.equippedLegendaryAwp ||
               eventState.equippedLegendaryPistol ||
               eventState.equippedLegendaryShotgun ||
               eventState.equippedLegendaryRocket ||
               eventState.equippedPrismSkin) && (
-              <div className="pointer-events-auto grid grid-cols-2 [@media(min-height:520px)]:flex [@media(min-height:520px)]:flex-col items-end gap-1 [@media(min-height:520px)]:gap-1.5 bg-[#0b152b]/80 border border-white/25 rounded-2xl p-1.5 [@media(min-height:520px)]:p-2 backdrop-blur-md shadow-xl">
+              <div className="pointer-events-auto max-h-full overflow-y-auto grid grid-cols-2 [@media(min-height:520px)]:flex [@media(min-height:520px)]:flex-col items-end gap-1 [@media(min-height:520px)]:gap-1.5 bg-[#0b152b]/80 border border-white/25 rounded-2xl p-1.5 [@media(min-height:520px)]:p-2.5 backdrop-blur-md shadow-xl">
                 <div className="col-span-2 flex items-center justify-end gap-1 px-1 text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-[#fde047]">
                   <Sparkles className="w-3 h-3" />
                   <span>WEAPON SKIN</span>
@@ -498,7 +498,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                 {eventState.equippedLegendaryRifle && (
                   <button
                     onClick={() => selectLobbyQuickWeapon('rifle', 'wep_rifle_inferno')}
-                    className={`px-2 py-0.5 [@media(min-height:520px)]:px-2.5 [@media(min-height:520px)]:py-1 rounded-lg text-[10px] sm:text-xs font-black uppercase tracking-wider transition-all cursor-pointer ${
+                    className={`px-2 py-0.5 [@media(min-height:520px)]:px-3 [@media(min-height:520px)]:py-1.5 rounded-lg text-[10px] sm:text-xs font-black uppercase tracking-wider transition-all cursor-pointer ${
                       lobbyShowcaseActive && lobbyShowcaseWeapon === 'rifle'
                         ? 'bg-gradient-to-r from-red-600 via-orange-500 to-amber-400 text-white shadow'
                         : 'text-slate-200 hover:bg-white/10'
@@ -510,7 +510,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                 {eventState.equippedLegendaryAwp && (
                   <button
                     onClick={() => selectLobbyQuickWeapon('awp', 'wep_awp_sovereign')}
-                    className={`px-2 py-0.5 [@media(min-height:520px)]:px-2.5 [@media(min-height:520px)]:py-1 rounded-lg text-[10px] sm:text-xs font-black uppercase tracking-wider transition-all cursor-pointer ${
+                    className={`px-2 py-0.5 [@media(min-height:520px)]:px-3 [@media(min-height:520px)]:py-1.5 rounded-lg text-[10px] sm:text-xs font-black uppercase tracking-wider transition-all cursor-pointer ${
                       lobbyShowcaseActive && lobbyShowcaseWeapon === 'awp'
                         ? 'bg-gradient-to-r from-amber-400 via-cyan-400 to-fuchsia-400 text-slate-950 shadow'
                         : 'text-slate-200 hover:bg-white/10'
@@ -522,7 +522,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                 {eventState.equippedLegendaryPistol && (
                   <button
                     onClick={() => selectLobbyQuickWeapon('pistol', 'wep_pistol_venom')}
-                    className={`px-2 py-0.5 [@media(min-height:520px)]:px-2.5 [@media(min-height:520px)]:py-1 rounded-lg text-[10px] sm:text-xs font-black uppercase tracking-wider transition-all cursor-pointer ${
+                    className={`px-2 py-0.5 [@media(min-height:520px)]:px-3 [@media(min-height:520px)]:py-1.5 rounded-lg text-[10px] sm:text-xs font-black uppercase tracking-wider transition-all cursor-pointer ${
                       lobbyShowcaseActive && lobbyShowcaseWeapon === 'pistol'
                         ? 'bg-gradient-to-r from-emerald-500 via-lime-400 to-purple-500 text-slate-950 shadow'
                         : 'text-slate-200 hover:bg-white/10'
@@ -534,7 +534,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                 {eventState.equippedLegendaryShotgun && (
                   <button
                     onClick={() => selectLobbyQuickWeapon('shotgun', 'wep_shotgun_frost')}
-                    className={`px-2 py-0.5 [@media(min-height:520px)]:px-2.5 [@media(min-height:520px)]:py-1 rounded-lg text-[10px] sm:text-xs font-black uppercase tracking-wider transition-all cursor-pointer ${
+                    className={`px-2 py-0.5 [@media(min-height:520px)]:px-3 [@media(min-height:520px)]:py-1.5 rounded-lg text-[10px] sm:text-xs font-black uppercase tracking-wider transition-all cursor-pointer ${
                       lobbyShowcaseActive && lobbyShowcaseWeapon === 'shotgun'
                         ? 'bg-gradient-to-r from-sky-500 via-cyan-300 to-indigo-400 text-slate-950 shadow'
                         : 'text-slate-200 hover:bg-white/10'
@@ -546,7 +546,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                 {eventState.equippedLegendaryRocket && (
                   <button
                     onClick={() => selectLobbyQuickWeapon('rocket', 'wep_rocket_singularity')}
-                    className={`px-2 py-0.5 [@media(min-height:520px)]:px-2.5 [@media(min-height:520px)]:py-1 rounded-lg text-[10px] sm:text-xs font-black uppercase tracking-wider transition-all cursor-pointer ${
+                    className={`px-2 py-0.5 [@media(min-height:520px)]:px-3 [@media(min-height:520px)]:py-1.5 rounded-lg text-[10px] sm:text-xs font-black uppercase tracking-wider transition-all cursor-pointer ${
                       lobbyShowcaseActive && lobbyShowcaseWeapon === 'rocket'
                         ? 'bg-gradient-to-r from-violet-600 via-fuchsia-500 to-rose-500 text-white shadow'
                         : 'text-slate-200 hover:bg-white/10'
@@ -558,7 +558,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                 {eventState.equippedPrismSkin && (
                   <button
                     onClick={() => selectLobbyQuickWeapon('prism', 'wep_prism_pulse4')}
-                    className={`px-2 py-0.5 [@media(min-height:520px)]:px-2.5 [@media(min-height:520px)]:py-1 rounded-lg text-[10px] sm:text-xs font-black uppercase tracking-wider transition-all cursor-pointer ${
+                    className={`px-2 py-0.5 [@media(min-height:520px)]:px-3 [@media(min-height:520px)]:py-1.5 rounded-lg text-[10px] sm:text-xs font-black uppercase tracking-wider transition-all cursor-pointer ${
                       lobbyShowcaseActive && lobbyShowcaseWeapon === 'prism'
                         ? 'bg-gradient-to-r from-cyan-400 via-purple-500 to-pink-500 text-white shadow'
                         : 'text-slate-200 hover:bg-white/10'
@@ -571,10 +571,10 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             )}
           </div>
 
-          {/* Bottom Bar: Mode/Map Pill + Yellow START MATCH >> (Dedicated non-overlapping row) */}
+          {/* Bottom Bar: Large Mode/Map Pill + Large Yellow START MATCH >> (Dedicated non-overlapping row) */}
           <div className="shrink-0 w-full flex items-center justify-between gap-2.5 sm:gap-4">
             {/* Left spacer on md+ so Mode/Map sits centered away from left menu */}
-            <div className="hidden md:block md:w-44 lg:w-60 shrink-0" />
+            <div className="hidden md:block md:w-44 lg:w-64 shrink-0" />
 
             <div className="flex-1 min-w-0 flex justify-start md:justify-center">
               {/* Bottom-Center Mode | Map Bar */}
@@ -583,14 +583,14 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                   soundEngine.playUiClick();
                   setScreen('select_room');
                 }}
-                className="pointer-events-auto max-w-full overflow-hidden bg-[#162d5c]/92 hover:bg-[#1e3d7a] border-2 border-[#5b8ae0]/55 rounded-xl px-3 py-1.5 [@media(min-height:520px)]:px-5 [@media(min-height:520px)]:py-2.5 backdrop-blur-md shadow-[0_4px_0_rgba(15,23,42,0.55)] flex items-center gap-2 sm:gap-3.5 transition-all cursor-pointer active:translate-y-0.5"
+                className="pointer-events-auto min-h-[46px] [@media(min-height:405px)]:min-h-[50px] [@media(min-height:520px)]:min-h-[56px] max-w-full overflow-hidden bg-[#162d5c]/92 hover:bg-[#1e3d7a] border-2 border-[#5b8ae0]/55 rounded-xl px-3.5 py-1.5 [@media(min-height:520px)]:px-6 [@media(min-height:520px)]:py-2.5 backdrop-blur-md shadow-[0_4px_0_rgba(15,23,42,0.55)] flex items-center gap-2.5 sm:gap-4 transition-all cursor-pointer active:translate-y-0.5"
                 title="Ubah Mode & Map"
               >
                 <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
                   <Crosshair className="w-4 h-4 sm:w-5 sm:h-5 text-white shrink-0" />
                   <div className="text-left leading-tight min-w-0">
                     <div className="text-[9px] sm:text-[10px] font-black text-[#facc15]">Mode:</div>
-                    <div className="text-[11px] sm:text-sm font-black text-white truncate max-w-[92px] sm:max-w-[140px] md:max-w-none">
+                    <div className="text-xs sm:text-sm [@media(min-height:520px)]:text-base font-black text-white truncate max-w-[96px] sm:max-w-[140px] md:max-w-none">
                       {activeModeInfo.shortTitle}
                     </div>
                   </div>
@@ -604,7 +604,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                   </div>
                   <div className="text-left leading-tight min-w-0">
                     <div className="text-[9px] sm:text-[10px] font-black text-[#facc15]">Map:</div>
-                    <div className="text-[11px] sm:text-sm font-black text-white truncate max-w-[96px] sm:max-w-[140px] md:max-w-none">
+                    <div className="text-xs sm:text-sm [@media(min-height:520px)]:text-base font-black text-white truncate max-w-[100px] sm:max-w-[140px] md:max-w-none">
                       {currentMap.name}
                     </div>
                   </div>
@@ -612,16 +612,16 @@ export const MainMenu: React.FC<MainMenuProps> = ({
               </button>
             </div>
 
-            {/* Bottom-Right Yellow START MATCH >> Button */}
+            {/* Bottom-Right Large Yellow START MATCH >> Button */}
             <button
               onClick={() => {
                 soundEngine.playUiClick();
                 handleLaunchMatch();
               }}
-              className="pointer-events-auto min-h-[42px] [@media(min-height:520px)]:min-h-[54px] py-1.5 [@media(min-height:520px)]:py-3 px-4 sm:px-7 rounded-2xl bg-gradient-to-b from-[#fde047] to-[#facc15] hover:from-[#fef08a] hover:to-[#fde047] border-[3px] border-[#fef9c3] text-slate-900 font-black text-sm sm:text-lg [@media(min-height:520px)]:text-xl tracking-wide uppercase flex items-center justify-center gap-1.5 sm:gap-2 shadow-[0_4px_0_#b45309,0_8px_18px_rgba(0,0,0,0.35)] active:translate-y-0.5 active:shadow-[0_2px_0_#b45309] transition-all cursor-pointer shrink-0"
+              className="pointer-events-auto min-h-[48px] [@media(min-height:405px)]:min-h-[52px] [@media(min-height:520px)]:min-h-[60px] py-2 [@media(min-height:520px)]:py-3 px-5 sm:px-8 [@media(min-height:520px)]:px-10 rounded-2xl bg-gradient-to-b from-[#fde047] to-[#facc15] hover:from-[#fef08a] hover:to-[#fde047] border-[3px] border-[#fef9c3] text-slate-900 font-black text-base sm:text-lg [@media(min-height:520px)]:text-2xl tracking-wide uppercase flex items-center justify-center gap-2 shadow-[0_4px_0_#b45309,0_8px_18px_rgba(0,0,0,0.35)] active:translate-y-0.5 active:shadow-[0_2px_0_#b45309] transition-all cursor-pointer shrink-0"
             >
               <span className="italic whitespace-nowrap">START MATCH</span>
-              <ChevronsRight className="w-5 h-5 sm:w-6 sm:h-6 text-slate-900 shrink-0" strokeWidth={3} />
+              <ChevronsRight className="w-5 h-5 sm:w-6 sm:h-6 [@media(min-height:520px)]:w-7 [@media(min-height:520px)]:h-7 text-slate-900 shrink-0" strokeWidth={3} />
             </button>
           </div>
         </div>
