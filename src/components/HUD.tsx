@@ -567,106 +567,109 @@ export const HUD: React.FC<HUDProps> = ({
         </div>
       )}
 
-      {/* 3. Top-Left: Compact Match Score + Mobile Health Bar + Minimap Radar */}
-      <div className="absolute top-3 left-3 z-20 flex flex-col items-start gap-1.5 max-w-[34vw]">
-        <div className="bg-black/65 border border-white/10 rounded-xl px-2.5 py-1 flex items-center gap-2 shadow-lg">
-          <div
-            className="w-2.5 h-2.5 rounded-full ring-2 ring-white/25 shrink-0"
-            style={{ backgroundColor: playerColorDef.hex }}
-          />
-          <div className="flex items-center gap-2 text-xs sm:text-sm font-black font-mono whitespace-nowrap">
-            <span className="text-white">
-              K <span className="text-green-400">{stats.kills}</span>
-              {!isSectorMode && !isCTFMode && !isTeamMode && (
-                <span className="text-gray-500 font-normal">/20</span>
-              )}
-            </span>
-            <span className="text-white/20">|</span>
-            <span className="text-white">
-              D <span className="text-red-400">{stats.deaths}</span>
-            </span>
-            <span className="text-white/20 hidden sm:inline">|</span>
-            <span className="text-cyan-400 font-bold hidden sm:inline">
-              {stats.score} PTS
-            </span>
+      {/* 3. Top-Left: Compact Match Score + Sleek Health Bar + Compact Minimap Radar */}
+      <div className="absolute top-2.5 left-2.5 z-20 flex flex-col items-start gap-1 max-w-[44vw]">
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <div className="bg-black/70 border border-white/15 rounded-xl px-2 py-1 flex items-center gap-1.5 shadow-lg">
+            <div
+              className="w-2 h-2 rounded-full ring-2 ring-white/25 shrink-0"
+              style={{ backgroundColor: playerColorDef.hex }}
+            />
+            <div className="flex items-center gap-1.5 text-[11px] sm:text-sm font-black font-mono whitespace-nowrap">
+              <span className="text-white">
+                K <span className="text-green-400">{stats.kills}</span>
+                {!isSectorMode && !isCTFMode && !isTeamMode && (
+                  <span className="text-gray-500 font-normal">/20</span>
+                )}
+              </span>
+              <span className="text-white/20">|</span>
+              <span className="text-white">
+                D <span className="text-red-400">{stats.deaths}</span>
+              </span>
+              <span className="text-white/20 hidden sm:inline">|</span>
+              <span className="text-cyan-400 font-bold hidden sm:inline">
+                {stats.score} PTS
+              </span>
+            </div>
           </div>
+
+          {/* Mobile-only compact Health pill tucked neatly alongside Score at Top-Left */}
+          {isMobile && (
+            <div className="bg-black/70 border border-white/15 rounded-xl px-2 py-1 flex items-center gap-1.5 w-[104px] shadow-lg">
+              <Shield className="w-3 h-3 text-red-400 shrink-0" />
+              <div className="flex-1 h-1.5 bg-white/15 rounded-full overflow-hidden">
+                <div
+                  className="h-full transition-all duration-150 rounded-full"
+                  style={{
+                    width: `${healthPercent}%`,
+                    backgroundColor: health > 30 ? playerColorDef.hex : '#EF4444',
+                  }}
+                />
+              </div>
+              <span className="text-[11px] font-black font-mono text-white tabular-nums">
+                {health}
+              </span>
+            </div>
+          )}
         </div>
 
-        {/* Mobile-only compact Health readout tucked at Top-Left */}
-        {isMobile && (
-          <div className="bg-black/65 border border-white/10 rounded-xl px-2.5 py-1 flex items-center gap-2 w-32 shadow-lg">
-            <Shield className="w-3.5 h-3.5 text-red-400 shrink-0" />
-            <div className="flex-1 h-2 bg-white/15 rounded-full overflow-hidden">
-              <div
-                className="h-full transition-all duration-150 rounded-full"
-                style={{
-                  width: `${healthPercent}%`,
-                  backgroundColor: health > 30 ? playerColorDef.hex : '#EF4444',
-                }}
-              />
-            </div>
-            <span className="text-xs font-black font-mono text-white w-7 text-right">
-              {health}
-            </span>
-          </div>
-        )}
-
         {/* Live 2D Minimap showing Sector A/B and Players */}
-        <Minimap mapId={mapId} snapshot={minimapSnapshot} isMobile={isMobile} />
-
-        {isCrouching && (
-          <div className="bg-amber-500/20 border border-amber-400/50 rounded-lg px-2 py-0.5 text-[10px] font-mono font-bold text-amber-300">
-            CROUCH
-          </div>
-        )}
+        <div className="flex items-start gap-1.5">
+          <Minimap mapId={mapId} snapshot={minimapSnapshot} isMobile={isMobile} />
+          {isCrouching && (
+            <div className="bg-amber-500/25 border border-amber-400/60 rounded-lg px-2 py-0.5 text-[9px] font-mono font-bold text-amber-300">
+              CROUCH
+            </div>
+          )}
+        </div>
       </div>
 
-      {/* 4. Top-Right: Quick Actions + Mobile Ammo Readout + Compact Killfeed */}
-      <div className="absolute top-3 right-3 z-20 flex flex-col items-end gap-1.5 max-w-[44vw]">
-        <div className="flex items-center gap-1.5 pointer-events-auto bg-black/65 border border-white/10 rounded-xl p-1 shadow-lg">
+      {/* 4. Top-Right: Quick Actions + Mobile Weapon/Ammo Bar + Compact Killfeed */}
+      <div className="absolute top-2.5 right-2.5 z-20 flex flex-col items-end gap-1 max-w-[44vw]">
+        <div className="flex items-center gap-1 pointer-events-auto bg-black/70 border border-white/15 rounded-xl p-1 shadow-lg">
           <button
             onClick={toggleFullscreen}
-            className="p-2 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer select-none"
+            className="p-1.5 sm:p-2 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer select-none"
             title="Toggle Fullscreen"
           >
-            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <svg className="w-3.5 h-3.5 sm:w-4 sm:h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 8V4m0 0h4M4 4l5 5m11-5v4m0-4h-4m4 4l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
             </svg>
           </button>
           <button
             onClick={onToggleMute}
-            className="p-2 rounded-lg hover:bg-white/10 text-gray-300 hover:text-white transition-colors cursor-pointer"
+            className="p-1.5 sm:p-2 rounded-lg hover:bg-white/10 text-gray-300 hover:text-white transition-colors cursor-pointer"
             title={isMuted ? 'Unmute' : 'Mute'}
           >
-            {isMuted ? <VolumeX className="w-4 h-4 text-red-400" /> : <Volume2 className="w-4 h-4" />}
+            {isMuted ? <VolumeX className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-red-400" /> : <Volume2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />}
           </button>
           <button
             onClick={onPause}
-            className="px-2.5 py-1.5 rounded-lg hover:bg-white/10 text-gray-200 hover:text-white transition-colors flex items-center gap-1.5 cursor-pointer"
+            className="px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-lg hover:bg-white/10 text-gray-200 hover:text-white transition-colors flex items-center gap-1 cursor-pointer"
             title="Pause Match"
           >
             <Pause className="w-3.5 h-3.5" />
-            <span className="text-[11px] font-mono font-bold">MENU</span>
+            <span className="text-[10px] sm:text-[11px] font-mono font-bold">MENU</span>
           </button>
         </div>
 
         {/* Mobile-only compact Ammo & Weapon bar tucked at Top-Right */}
         {isMobile && (
-          <div className="bg-black/65 border border-white/10 rounded-xl px-3 py-1 flex items-center gap-2.5 shadow-lg">
+          <div className="pointer-events-auto bg-black/70 border border-white/15 rounded-xl px-2.5 py-1 flex items-center gap-2 shadow-lg">
             <span
               className="w-2 h-2 rounded-full shrink-0"
               style={{ backgroundColor: currentWeaponCfg.colorHex }}
             />
-            <span className="font-mono font-bold text-[11px] uppercase text-gray-200">
+            <span className="font-mono font-bold text-[10px] uppercase text-gray-200 whitespace-nowrap">
               {currentWeaponCfg.name}
             </span>
             <span className="text-white/20">|</span>
             {isReloading ? (
-              <div className="flex items-center gap-1.5">
-                <span className="text-yellow-400 text-[11px] font-mono font-bold animate-pulse">
+              <div className="flex items-center gap-1">
+                <span className="text-yellow-400 text-[10px] font-mono font-bold animate-pulse">
                   {reloadPct}%
                 </span>
-                <div className="w-8 h-1.5 bg-white/15 rounded-full overflow-hidden">
+                <div className="w-7 h-1.5 bg-white/15 rounded-full overflow-hidden">
                   <div
                     className="h-full bg-yellow-400 rounded-full transition-all duration-75"
                     style={{ width: `${reloadPct}%` }}
@@ -674,7 +677,7 @@ export const HUD: React.FC<HUDProps> = ({
                 </div>
               </div>
             ) : (
-              <span className="font-mono text-xs font-black">
+              <span className="font-mono text-[11px] font-black tabular-nums">
                 <span style={{ color: ammo > 0 ? currentWeaponCfg.colorHex : '#EF4444' }}>
                   {ammo}
                 </span>
@@ -684,24 +687,24 @@ export const HUD: React.FC<HUDProps> = ({
           </div>
         )}
 
-        {/* Dynamic Kill Feed */}
+        {/* Dynamic Kill Feed (compact on mobile so it stays clear of right-side ADS/Reload buttons) */}
         <div className="flex flex-col gap-1 items-end mt-0.5">
-          {killFeed.slice(-3).map((entry) => {
+          {killFeed.slice(isMobile ? -2 : -3).map((entry) => {
             const killerDef = CHARACTER_COLORS[entry.killerColor] || { hex: '#FFF' };
             const victimDef = CHARACTER_COLORS[entry.victimColor] || { hex: '#FFF' };
             return (
               <div
                 key={entry.id}
-                className="bg-black/65 border border-white/10 rounded-lg px-2 py-1 text-[10px] sm:text-xs font-mono flex items-center gap-1.5 shadow-md"
+                className="bg-black/65 border border-white/10 rounded-lg px-2 py-0.5 sm:py-1 text-[9px] sm:text-xs font-mono flex items-center gap-1 shadow-md"
               >
-                <span className="font-bold truncate max-w-[70px] sm:max-w-[110px]" style={{ color: killerDef.hex }}>
+                <span className="font-bold truncate max-w-[64px] sm:max-w-[110px]" style={{ color: killerDef.hex }}>
                   {entry.killerName}
                 </span>
-                <span className="text-gray-300 text-[9px] sm:text-[10px] bg-white/10 px-1 py-0.5 rounded uppercase">
+                <span className="text-gray-300 text-[8px] sm:text-[10px] bg-white/10 px-1 py-0.5 rounded uppercase">
                   {entry.weapon}
-                  {entry.isHeadshot && <span className="text-red-400 ml-1">★</span>}
+                  {entry.isHeadshot && <span className="text-red-400 ml-0.5">★</span>}
                 </span>
-                <span className="font-bold truncate max-w-[70px] sm:max-w-[110px]" style={{ color: victimDef.hex }}>
+                <span className="font-bold truncate max-w-[64px] sm:max-w-[110px]" style={{ color: victimDef.hex }}>
                   {entry.victimName}
                 </span>
               </div>

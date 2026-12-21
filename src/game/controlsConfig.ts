@@ -21,21 +21,24 @@ export const DEFAULT_KEY_BINDINGS: KeyBindings = {
   weapon5: 'Digit5',
 };
 
+export const CURRENT_TOUCH_LAYOUT_VERSION = 2;
+
 export const DEFAULT_TOUCH_LAYOUT: Record<TouchControlId, TouchButtonLayout> = {
-  joystick: { x: 14, y: 76, scale: 1.0, opacity: 0.9, visible: true },
-  fire: { x: 87, y: 74, scale: 1.0, opacity: 0.95, visible: true },
-  fireLeft: { x: 13, y: 34, scale: 0.9, opacity: 0.9, visible: false },
-  jump: { x: 73, y: 80, scale: 1.0, opacity: 0.9, visible: true },
-  crouch: { x: 63, y: 83, scale: 1.0, opacity: 0.9, visible: true },
-  ads: { x: 89, y: 45, scale: 1.0, opacity: 0.9, visible: true },
-  reload: { x: 78, y: 50, scale: 1.0, opacity: 0.9, visible: true },
-  swap: { x: 68, y: 53, scale: 1.0, opacity: 0.9, visible: true },
+  joystick: { x: 13, y: 74, scale: 1.0, opacity: 0.9, visible: true },
+  fire: { x: 86, y: 74, scale: 1.0, opacity: 0.95, visible: true },
+  fireLeft: { x: 24, y: 20, scale: 0.95, opacity: 0.9, visible: false },
+  ads: { x: 88, y: 45, scale: 1.0, opacity: 0.9, visible: true },
+  reload: { x: 77, y: 48, scale: 1.0, opacity: 0.9, visible: true },
+  jump: { x: 68, y: 64, scale: 1.0, opacity: 0.9, visible: true },
+  crouch: { x: 73, y: 85, scale: 1.0, opacity: 0.9, visible: true },
+  swap: { x: 47, y: 88, scale: 1.0, opacity: 0.9, visible: true },
 };
 
 export const DEFAULT_CUSTOM_CONTROLS: CustomControlsConfig = {
   touchLayout: DEFAULT_TOUCH_LAYOUT,
   keyBindings: DEFAULT_KEY_BINDINGS,
   leftFireEnabled: false,
+  touchLayoutVersion: CURRENT_TOUCH_LAYOUT_VERSION,
 };
 
 export const TOUCH_CONTROL_META: Record<
@@ -105,24 +108,33 @@ export function formatKeyCode(code: string): string {
 export function mergeCustomControls(
   raw?: Partial<CustomControlsConfig>
 ): CustomControlsConfig {
+  const keyBindings = {
+    ...DEFAULT_KEY_BINDINGS,
+    ...raw?.keyBindings,
+  };
+  const leftFireEnabled = raw?.leftFireEnabled ?? false;
+
+  // Upgrade older v1 defaults automatically so mobile players get non-overlapping spacing
+  if (!raw?.touchLayout || (raw.touchLayoutVersion ?? 1) < CURRENT_TOUCH_LAYOUT_VERSION) {
+    return getTouchPreset(leftFireEnabled ? 'claw3' : 'default', keyBindings);
+  }
+
   const mergedTouch: Record<TouchControlId, TouchButtonLayout> = {
-    joystick: { ...DEFAULT_TOUCH_LAYOUT.joystick, ...raw?.touchLayout?.joystick },
-    fire: { ...DEFAULT_TOUCH_LAYOUT.fire, ...raw?.touchLayout?.fire },
-    fireLeft: { ...DEFAULT_TOUCH_LAYOUT.fireLeft, ...raw?.touchLayout?.fireLeft },
-    jump: { ...DEFAULT_TOUCH_LAYOUT.jump, ...raw?.touchLayout?.jump },
-    crouch: { ...DEFAULT_TOUCH_LAYOUT.crouch, ...raw?.touchLayout?.crouch },
-    ads: { ...DEFAULT_TOUCH_LAYOUT.ads, ...raw?.touchLayout?.ads },
-    reload: { ...DEFAULT_TOUCH_LAYOUT.reload, ...raw?.touchLayout?.reload },
-    swap: { ...DEFAULT_TOUCH_LAYOUT.swap, ...raw?.touchLayout?.swap },
+    joystick: { ...DEFAULT_TOUCH_LAYOUT.joystick, ...raw.touchLayout.joystick },
+    fire: { ...DEFAULT_TOUCH_LAYOUT.fire, ...raw.touchLayout.fire },
+    fireLeft: { ...DEFAULT_TOUCH_LAYOUT.fireLeft, ...raw.touchLayout.fireLeft },
+    jump: { ...DEFAULT_TOUCH_LAYOUT.jump, ...raw.touchLayout.jump },
+    crouch: { ...DEFAULT_TOUCH_LAYOUT.crouch, ...raw.touchLayout.crouch },
+    ads: { ...DEFAULT_TOUCH_LAYOUT.ads, ...raw.touchLayout.ads },
+    reload: { ...DEFAULT_TOUCH_LAYOUT.reload, ...raw.touchLayout.reload },
+    swap: { ...DEFAULT_TOUCH_LAYOUT.swap, ...raw.touchLayout.swap },
   };
 
   return {
     touchLayout: mergedTouch,
-    keyBindings: {
-      ...DEFAULT_KEY_BINDINGS,
-      ...raw?.keyBindings,
-    },
-    leftFireEnabled: raw?.leftFireEnabled ?? false,
+    keyBindings,
+    leftFireEnabled,
+    touchLayoutVersion: CURRENT_TOUCH_LAYOUT_VERSION,
   };
 }
 
@@ -134,15 +146,16 @@ export function getTouchPreset(
     return {
       keyBindings: { ...currentKeys },
       leftFireEnabled: true,
+      touchLayoutVersion: CURRENT_TOUCH_LAYOUT_VERSION,
       touchLayout: {
-        joystick: { x: 14, y: 74, scale: 1.0, opacity: 0.9, visible: true },
-        fireLeft: { x: 13, y: 30, scale: 1.05, opacity: 0.95, visible: true },
-        fire: { x: 87, y: 74, scale: 0.9, opacity: 0.85, visible: true },
-        ads: { x: 87, y: 34, scale: 1.05, opacity: 0.95, visible: true },
-        jump: { x: 75, y: 76, scale: 1.05, opacity: 0.92, visible: true },
-        crouch: { x: 64, y: 81, scale: 1.0, opacity: 0.9, visible: true },
-        reload: { x: 76, y: 51, scale: 1.0, opacity: 0.9, visible: true },
-        swap: { x: 66, y: 54, scale: 0.95, opacity: 0.9, visible: true },
+        joystick: { x: 13, y: 74, scale: 1.0, opacity: 0.9, visible: true },
+        fireLeft: { x: 24, y: 20, scale: 1.0, opacity: 0.95, visible: true },
+        fire: { x: 86, y: 74, scale: 0.92, opacity: 0.88, visible: true },
+        ads: { x: 88, y: 45, scale: 1.0, opacity: 0.95, visible: true },
+        reload: { x: 77, y: 48, scale: 1.0, opacity: 0.9, visible: true },
+        jump: { x: 68, y: 64, scale: 1.0, opacity: 0.92, visible: true },
+        crouch: { x: 73, y: 85, scale: 1.0, opacity: 0.9, visible: true },
+        swap: { x: 47, y: 88, scale: 1.0, opacity: 0.9, visible: true },
       },
     };
   }
@@ -151,15 +164,16 @@ export function getTouchPreset(
     return {
       keyBindings: { ...currentKeys },
       leftFireEnabled: false,
+      touchLayoutVersion: CURRENT_TOUCH_LAYOUT_VERSION,
       touchLayout: {
-        joystick: { x: 86, y: 76, scale: 1.0, opacity: 0.9, visible: true },
-        fire: { x: 13, y: 74, scale: 1.0, opacity: 0.95, visible: true },
-        fireLeft: { x: 87, y: 34, scale: 0.9, opacity: 0.9, visible: false },
-        jump: { x: 27, y: 80, scale: 1.0, opacity: 0.9, visible: true },
-        crouch: { x: 37, y: 83, scale: 1.0, opacity: 0.9, visible: true },
-        ads: { x: 11, y: 45, scale: 1.0, opacity: 0.9, visible: true },
-        reload: { x: 22, y: 50, scale: 1.0, opacity: 0.9, visible: true },
-        swap: { x: 32, y: 53, scale: 0.95, opacity: 0.9, visible: true },
+        joystick: { x: 87, y: 74, scale: 1.0, opacity: 0.9, visible: true },
+        fire: { x: 14, y: 74, scale: 1.0, opacity: 0.95, visible: true },
+        fireLeft: { x: 76, y: 20, scale: 0.95, opacity: 0.9, visible: false },
+        ads: { x: 12, y: 45, scale: 1.0, opacity: 0.9, visible: true },
+        reload: { x: 23, y: 48, scale: 1.0, opacity: 0.9, visible: true },
+        jump: { x: 32, y: 64, scale: 1.0, opacity: 0.9, visible: true },
+        crouch: { x: 27, y: 85, scale: 1.0, opacity: 0.9, visible: true },
+        swap: { x: 53, y: 88, scale: 1.0, opacity: 0.9, visible: true },
       },
     };
   }
@@ -167,6 +181,7 @@ export function getTouchPreset(
   return {
     keyBindings: { ...currentKeys },
     leftFireEnabled: false,
+    touchLayoutVersion: CURRENT_TOUCH_LAYOUT_VERSION,
     touchLayout: { ...DEFAULT_TOUCH_LAYOUT },
   };
 }

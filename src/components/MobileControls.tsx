@@ -200,7 +200,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
       {/* 2. Virtual Touch Movement Area */}
       <div
         style={getStyle('joystick')}
-        className="absolute w-32 h-32 flex items-center justify-center pointer-events-auto touch-none z-20"
+        className="absolute w-28 h-28 flex items-center justify-center pointer-events-auto touch-none z-20"
         onTouchStart={handleJoystickTouchStart}
         onTouchMove={handleJoystickTouchMove}
         onTouchEnd={handleJoystickTouchEnd}
@@ -221,17 +221,21 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
         </div>
       </div>
 
-      {/* 3. Cycle Weapon Button */}
+      {/* 3. Cycle Weapon Pill (Positioned away from Joystick & Fire cluster) */}
       <button
         style={{ ...getStyle('swap'), color: currentWepCfg.colorHex }}
         onTouchStart={(e) => {
           e.stopPropagation();
           onCycleWeapon();
         }}
-        className="absolute w-11 h-11 rounded-full bg-[#181a24]/90 border-2 border-white/25 active:scale-95 flex items-center justify-center text-[10px] font-mono font-black shadow-xl pointer-events-auto touch-none z-20"
+        className="absolute h-9 px-3 rounded-full bg-[#121624]/90 border-2 border-white/30 active:scale-95 flex items-center justify-center gap-1.5 text-[10px] font-mono font-black shadow-xl pointer-events-auto touch-none z-20 whitespace-nowrap"
         aria-label="Switch Weapon"
       >
-        {activeWeapon.toUpperCase().slice(0, 3)}
+        <span
+          className="w-2 h-2 rounded-full shrink-0"
+          style={{ backgroundColor: currentWepCfg.colorHex }}
+        />
+        <span>{currentWepCfg.name}</span>
       </button>
 
       {/* 4. Reload Button */}
@@ -245,7 +249,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
         className={`absolute w-11 h-11 rounded-full border-2 active:scale-95 flex items-center justify-center shadow-xl transition-colors pointer-events-auto touch-none z-20 ${
           isReloading
             ? 'bg-yellow-500/30 border-yellow-400 text-yellow-300 ring-2 ring-yellow-400/40'
-            : 'bg-[#181a24]/90 border-white/25 text-gray-200'
+            : 'bg-[#181a24]/90 border-white/30 text-gray-100'
         }`}
         aria-label="Reload"
       >
@@ -259,14 +263,14 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
           e.stopPropagation();
           onToggleAds(!isAds);
         }}
-        className={`absolute w-11 h-11 rounded-full border-2 flex items-center justify-center shadow-xl active:scale-95 transition-colors pointer-events-auto touch-none z-20 ${
+        className={`absolute w-12 h-12 rounded-full border-2 flex items-center justify-center shadow-xl active:scale-95 transition-colors pointer-events-auto touch-none z-20 ${
           isAds
             ? 'bg-cyan-500 text-black border-cyan-200'
-            : 'bg-[#181a24]/90 border-white/25 text-white'
+            : 'bg-[#181a24]/90 border-white/30 text-white'
         }`}
         aria-label="Aim Down Sights"
       >
-        <Target className="w-4 h-4" />
+        <Target className="w-5 h-5" />
       </button>
 
       {/* 6. Crouch Button */}
@@ -295,7 +299,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
           e.stopPropagation();
           onJump();
         }}
-        className="absolute w-13 h-13 rounded-full bg-white/20 border-2 border-white/45 active:scale-95 flex items-center justify-center text-white shadow-xl pointer-events-auto touch-none z-20"
+        className="absolute w-12 h-12 rounded-full bg-white/20 border-2 border-white/45 active:scale-95 flex items-center justify-center text-white shadow-xl pointer-events-auto touch-none z-20"
         aria-label="Jump"
       >
         <ArrowUp className="w-5 h-5" />

@@ -238,9 +238,9 @@ export const ControlCustomizerModal: React.FC<ControlCustomizerModalProps> = ({
       case 'jump':
         return (
           <div
-            className={`w-13 h-13 rounded-full bg-white/25 border-2 border-white/60 flex flex-col items-center justify-center text-white ${baseRing}`}
+            className={`w-12 h-12 rounded-full bg-white/25 border-2 border-white/60 flex flex-col items-center justify-center text-white ${baseRing}`}
           >
-            <ArrowUp className="w-5 h-5" />
+            <ArrowUp className="w-4 h-4" />
             <span className="text-[7px] font-black uppercase leading-none">LOMPAT</span>
           </div>
         );
@@ -256,7 +256,7 @@ export const ControlCustomizerModal: React.FC<ControlCustomizerModalProps> = ({
       case 'ads':
         return (
           <div
-            className={`w-11 h-11 rounded-full bg-[#181a24]/90 border-2 border-cyan-300/70 flex flex-col items-center justify-center text-cyan-300 ${baseRing}`}
+            className={`w-12 h-12 rounded-full bg-[#181a24]/90 border-2 border-cyan-300/70 flex flex-col items-center justify-center text-cyan-300 ${baseRing}`}
           >
             <Target className="w-4 h-4" />
             <span className="text-[7px] font-black uppercase leading-none">BIDIK</span>
@@ -274,10 +274,10 @@ export const ControlCustomizerModal: React.FC<ControlCustomizerModalProps> = ({
       case 'swap':
         return (
           <div
-            className={`w-11 h-11 rounded-full bg-[#181a24]/90 border-2 border-amber-300/60 flex flex-col items-center justify-center text-[#fde047] ${baseRing}`}
+            className={`h-9 px-3 rounded-full bg-[#121624]/90 border-2 border-amber-300/60 flex items-center justify-center gap-1.5 text-[#fde047] whitespace-nowrap ${baseRing}`}
           >
-            <span className="text-[9px] font-black leading-none">RIF</span>
-            <span className="text-[7px] font-bold uppercase leading-none mt-0.5">GANTI</span>
+            <span className="w-2 h-2 rounded-full bg-cyan-400" />
+            <span className="text-[9px] font-black leading-none">SENJATA</span>
           </div>
         );
     }

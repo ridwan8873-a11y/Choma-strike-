@@ -208,6 +208,7 @@ export interface CustomControlsConfig {
   touchLayout: Record<TouchControlId, TouchButtonLayout>;
   keyBindings: KeyBindings;
   leftFireEnabled: boolean;
+  touchLayoutVersion?: number;
 }
 
 export interface GameSettings {

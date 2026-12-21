@@ -15,7 +15,7 @@ export const Minimap: React.FC<MinimapProps> = ({ mapId, snapshot, isMobile }) =
     const canvas = canvasRef.current;
     if (!canvas || !snapshot) return;
 
-    const size = isMobile ? 104 : 138;
+    const size = isMobile ? 76 : 138;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     if (canvas.width !== size * dpr || canvas.height !== size * dpr) {
       canvas.width = size * dpr;
@@ -188,8 +188,8 @@ export const Minimap: React.FC<MinimapProps> = ({ mapId, snapshot, isMobile }) =
       <canvas
         ref={canvasRef}
         style={{
-          width: isMobile ? 104 : 138,
-          height: isMobile ? 104 : 138,
+          width: isMobile ? 76 : 138,
+          height: isMobile ? 76 : 138,
         }}
         className="rounded-lg block"
       />
