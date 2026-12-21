@@ -68,7 +68,7 @@ export default function App() {
   // App / Game Screen State
   const [gameState, setGameState] = useState<'menu' | 'playing' | 'paused' | 'gameover'>('menu');
   const [selectedMap, setSelectedMap] = useState<string>('coastal');
-  const [selectedMode, setSelectedMode] = useState<GameMode>('sector_domination');
+  const [selectedMode, setSelectedMode] = useState<GameMode>('ffa');
   const [playerColor, setPlayerColor] = useState<CharacterColor>('red');
   const [dominationTeam, setDominationTeam] = useState<DominationTeam>('invaders');
 
@@ -365,6 +365,9 @@ export default function App() {
         onCrouchChange: (crouching: boolean) => {
           setIsCrouching(crouching);
         },
+        onAdsChange: (ads: boolean) => {
+          setIsAds(ads);
+        },
       };
 
       const engine = new GameEngine(
@@ -478,48 +481,8 @@ export default function App() {
     setIsDead(false);
     setGameState('menu');
   };
-
   return (
     <main className="relative w-screen h-screen overflow-hidden bg-[#0a0c14] select-none touch-none">
-      {/* Full-Screen Landscape Enforcer Overlay when held vertically in portrait */}
-      {isPortrait && !bypassPortraitLock && (
-        <div className="fixed inset-0 z-[100] bg-[#070913]/98 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center select-none text-white">
-          <div className="w-16 h-16 rounded-2xl bg-amber-400/20 border-2 border-amber-300/40 flex items-center justify-center mb-4 shadow-lg shadow-amber-500/10">
-            <span className="text-3xl animate-bounce">📱</span>
-          </div>
-
-          <div className="text-xs font-black uppercase tracking-wider text-[#facc15] mb-1">
-            CHROMA STRIKE 3D
-          </div>
-          <h2 className="text-2xl sm:text-3xl font-black uppercase text-white tracking-tight mb-2">
-            PUTAR HP KE LANDSCAPE
-          </h2>
-          <p className="text-xs sm:text-sm text-sky-200 max-w-xs mb-6 leading-relaxed">
-            Game ini didesain khusus untuk layar penuh <b>Landscape</b> (miring) agar kontrol analog &amp; bidikan FPS nyaman maksimal.
-          </p>
-
-          <button
-            onClick={() => {
-              triggerLandscapeLock();
-              if (document.documentElement.requestFullscreen && !document.fullscreenElement) {
-                document.documentElement.requestFullscreen().catch(() => {});
-              }
-            }}
-            className="w-full max-w-xs py-3.5 px-6 rounded-2xl bg-gradient-to-b from-[#fde047] to-[#facc15] hover:from-[#fef08a] hover:to-[#fde047] border-2 border-[#fef9c3] text-slate-900 font-black text-sm tracking-wider uppercase shadow-[0_5px_0_#b45309] active:translate-y-1 transition-all cursor-pointer mb-3"
-          >
-            KUNCI &amp; PUTAR KE LANDSCAPE 🔄
-          </button>
-
-          <button
-            onClick={() => setBypassPortraitLock(true)}
-            className="text-[11px] font-bold text-slate-400 hover:text-white underline cursor-pointer"
-          >
-            Tetap Lanjutkan (Bypass)
-          </button>
-        </div>
-      )}
-
-      {/* 1. Dedicated WebGL Canvas Container (outside React HUD overlays) */}
       <div
         ref={canvasMountRef}
         className={`absolute inset-0 w-full h-full ${
@@ -578,6 +541,8 @@ export default function App() {
             autoAimLocked={autoAimLocked}
             minimapSnapshot={minimapSnapshot}
             isCrouching={isCrouching}
+            isAds={isAds}
+            hasLegendaryAwp={eventState.equippedLegendaryAwp}
             onNextRound={() => {
               gameEngineRef.current?.startNextSectorRound();
               if (!isMobile) {
@@ -608,6 +573,7 @@ export default function App() {
                 gameEngineRef.current?.toggleAimDownSights(ads);
               }}
               onCycleWeapon={() => {
+                if (selectedMode === 'sniper_duel') return;
                 const weps: WeaponType[] = ['rifle', 'pistol', 'shotgun', 'sniper', 'rocket'];
                 const idx = weps.indexOf(activeWeapon);
                 const next = weps[(idx + 1) % weps.length];

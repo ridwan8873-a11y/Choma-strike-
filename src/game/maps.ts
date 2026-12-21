@@ -14,13 +14,13 @@ function buildCoastalTowersBlocks(): MapBlock[] {
   blocks.push({
     position: [0, -0.5, (BACK_Z + FRONT_Z) * 0.5],
     size: [HALF_X * 2 + 4, 1.0, BACK_Z - FRONT_Z + 8],
-    color: 0xf3d59b,
+    color: 0xfde047,
     name: 'Beach Sand',
   });
   blocks.push({
     position: [0, 0.02, -14.5],
     size: [HALF_X * 2, 0.04, 6.5],
-    color: 0xd6b06b,
+    color: 0xf59e0b,
     name: 'Wet Sand',
     noCollision: true,
   });
@@ -29,18 +29,18 @@ function buildCoastalTowersBlocks(): MapBlock[] {
   blocks.push({
     position: [0, -0.45, -48],
     size: [140, 0.3, 60],
-    color: 0x0ea5e9,
+    color: 0x0284c7,
     name: 'Sea Water',
     noCollision: true,
-    opacity: 0.85,
+    opacity: 0.88,
   });
   blocks.push({
     position: [0, 0.03, -17.8],
     size: [HALF_X * 2, 0.04, 1.6],
-    color: 0xf0f9ff,
+    color: 0xffffff,
     name: 'Wave Foam',
     noCollision: true,
-    opacity: 0.65,
+    opacity: 0.75,
   });
 
   // Outer blue boundary walls with white trim
@@ -275,6 +275,269 @@ function buildCoastalTowersBlocks(): MapBlock[] {
   return blocks;
 }
 
+/**
+ * Builds the 10-story Twin Skyscraper map designed specifically for sniper duels.
+ * Features 10 vertical floors with open sniper window ports & covers on every single level,
+ * elevator jump pads, interconnecting skybridge on 5F, and high-altitude rooftop nests.
+ */
+function buildHighriseSniperBlocks(): MapBlock[] {
+  const blocks: MapBlock[] = [];
+
+  // 1. Deep Chasm / Jurang Abyss beneath the Twin Skyscrapers (No solid plaza at y=0)
+  blocks.push(
+    // Deep Abyss Canyon Floor far below (-60m)
+    { position: [0, -60, 0], size: [180, 2, 180], color: 0x050814, name: 'Abyss Canyon Floor', noCollision: true },
+    // Layered Abyss Mist & Depth Planes
+    { position: [0, -46, 0], size: [130, 0.3, 120], color: 0x0f172a, name: 'Abyss Mist Deep', noCollision: true, opacity: 0.72 },
+    { position: [0, -30, 0], size: [110, 0.3, 100], color: 0x1e293b, name: 'Abyss Mist Mid', noCollision: true, opacity: 0.42 },
+    { position: [0, -16, 0], size: [96, 0.25, 86], color: 0x334155, name: 'Abyss Mist Upper', noCollision: true, opacity: 0.18 },
+
+    // Tower Structural Foundations descending into the chasm
+    { position: [0, -30, -22], size: [34, 60, 14], color: 0x1e293b, name: 'Tower A Chasm Pier', noCollision: true },
+    { position: [0, -30, 22], size: [34, 60, 14], color: 0x1e293b, name: 'Tower B Chasm Pier', noCollision: true },
+
+    // Chasm Cliff Walls & Outer Map Perimeter extending deep into the canyon
+    { position: [0, 4, -44], size: [100, 128, 2], color: 0x0f172a, name: 'North Canyon Wall' },
+    { position: [0, 4, 44], size: [100, 128, 2], color: 0x0f172a, name: 'South Canyon Wall' },
+    { position: [-49, 4, 0], size: [2, 128, 90], color: 0x0f172a, name: 'West Canyon Wall' },
+    { position: [49, 4, 0], size: [2, 128, 90], color: 0x0f172a, name: 'East Canyon Wall' }
+  );
+
+  // Distant Backdrop Skyscrapers rising from the abyss for metropolis skyline feel (no collision)
+  const backdropBuildings: [number, number, number, number, number, number, number][] = [
+    [-65, 5, -20, 24, 130, 24, 0x334155],
+    [65, 8, -20, 26, 136, 26, 0x1e293b],
+    [-65, 4, 25, 22, 128, 22, 0x1e293b],
+    [65, 6, 25, 25, 132, 25, 0x334155],
+    [0, 8, -64, 48, 136, 20, 0x312e81],
+    [0, 8, 64, 48, 136, 20, 0x312e81],
+  ];
+  backdropBuildings.forEach(([bx, by, bz, bw, bh, bd, bcolor]) => {
+    blocks.push({
+      position: [bx, by, bz],
+      size: [bw, bh, bd],
+      color: bcolor,
+      name: 'Skyline Backdrop',
+      noCollision: true,
+    });
+  });
+
+  // 2. Twin 10-Story Skyscraper Towers
+  // Tower A (North Tower, centered at Z = -22, faces South toward +Z)
+  // Tower B (South Tower, centered at Z = +22, faces North toward -Z)
+  const towers = [
+    { id: 'TowerA', z: -22, frontZ: -15, backZ: -29, primaryColor: 0x3b82f6, accentColor: 0x38bdf8, sillColor: 0x1d4ed8, isNorth: true },
+    { id: 'TowerB', z: 22, frontZ: 15, backZ: 29, primaryColor: 0xf43f5e, accentColor: 0xfacc15, sillColor: 0xbe123c, isNorth: false },
+  ];
+
+  const FLOOR_HEIGHT = 3.2;
+  const TOTAL_FLOORS = 10;
+  const TOWER_WIDTH = 34;
+  const TOWER_DEPTH = 14;
+
+  towers.forEach((tower) => {
+    // Front corridor Z & Back shaft Z inside the 14m depth
+    const frontHalfZ = tower.isNorth ? -18.5 : 18.5; // 7m deep front hall
+    const shaftZ = tower.isNorth ? -25.5 : 25.5;     // 6.2m deep open shaft at the back-center
+
+    // Solid 1F Elevator Shaft Base so players never fall through 1F into the abyss
+    blocks.push({
+      position: [0, -0.05, shaftZ],
+      size: [7.2, 0.5, 7.2],
+      color: 0x334155,
+      name: `${tower.id} F1 Shaft Subfloor`,
+    });
+
+    // Ground floor (1F) Express Elevator Launch Pad in the clear right shaft (x = +1.75) -> reaches 5F (16m)
+    blocks.push({
+      position: [1.75, 0.25, shaftZ],
+      size: [3.0, 0.4, 3.0],
+      color: 0x22c55e,
+      isJumpPad: true,
+      jumpPower: 31,
+      name: `${tower.id} Ground Express Elevator`,
+    });
+
+    for (let floor = 0; floor < TOTAL_FLOORS; floor++) {
+      const floorY = floor * FLOOR_HEIGHT;
+      const floorNum = floor + 1;
+      const slabColor = floorNum % 2 === 0 ? 0x334155 : 0x475569;
+
+      // Floor slab split around the back-center open vertical shaft (x: -3.5..+3.5, z: shaftZ)
+      // Left Wing (x: -17..-3.5)
+      blocks.push({
+        position: [-10.25, floorY + 0.2, tower.z],
+        size: [13.5, 0.4, TOWER_DEPTH],
+        color: slabColor,
+        name: `${tower.id} F${floorNum} Slab L`,
+      });
+      // Right Wing (x: +3.5..+17)
+      blocks.push({
+        position: [10.25, floorY + 0.2, tower.z],
+        size: [13.5, 0.4, TOWER_DEPTH],
+        color: slabColor,
+        name: `${tower.id} F${floorNum} Slab R`,
+      });
+      // Front Connecting Hall (x: -3.5..+3.5, front half)
+      blocks.push({
+        position: [0, floorY + 0.2, frontHalfZ],
+        size: [7.0, 0.4, 7.0],
+        color: slabColor,
+        name: `${tower.id} F${floorNum} Hall`,
+      });
+
+      // Floor-by-floor staggered Mezzanine Stair Landing on Left Shaft (x = -1.75)
+      // Allows jumping cleanly between every single floor 1F -> 2F -> ... -> 10F -> Rooftop!
+      const stairZ = floor % 2 === 0 ? shaftZ + 1.1 : shaftZ - 1.1;
+      blocks.push({
+        position: [-1.75, floorY + 1.75, stairZ],
+        size: [2.8, 0.35, 3.2],
+        color: 0xfacc15,
+        name: `${tower.id} F${floorNum} Mezzanine Step`,
+      });
+
+      // Express Elevator Pad on Floor 5 (y = 16.0m) in clear right shaft -> reaches 10F Rooftop (32.4m)!
+      if (floorNum === 5) {
+        blocks.push({
+          position: [1.75, floorY + 0.35, frontHalfZ + (tower.isNorth ? -2.2 : 2.2)],
+          size: [2.8, 0.3, 2.8],
+          color: 0x22c55e,
+          isJumpPad: true,
+          jumpPower: 31,
+          name: `${tower.id} 5F Express Roof Elevator`,
+        });
+      }
+
+      // Back Solid Wall
+      blocks.push({
+        position: [0, floorY + 1.8, tower.backZ],
+        size: [TOWER_WIDTH, FLOOR_HEIGHT - 0.4, 0.8],
+        color: tower.primaryColor,
+        name: `${tower.id} F${floorNum} Back Wall`,
+      });
+
+      // West and East Side Solid Walls
+      blocks.push(
+        {
+          position: [-TOWER_WIDTH * 0.5 + 0.4, floorY + 1.8, tower.z],
+          size: [0.8, FLOOR_HEIGHT - 0.4, TOWER_DEPTH],
+          color: tower.primaryColor,
+          name: `${tower.id} F${floorNum} West Wall`,
+        },
+        {
+          position: [TOWER_WIDTH * 0.5 - 0.4, floorY + 1.8, tower.z],
+          size: [0.8, FLOOR_HEIGHT - 0.4, TOWER_DEPTH],
+          color: tower.primaryColor,
+          name: `${tower.id} F${floorNum} East Wall`,
+        }
+      );
+
+      // FRONT FACADE: Tactically Designed Sniper Windows on Every Floor (1F - 10F)!
+      const columnPositions = [-15.5, -7.5, 0, 7.5, 15.5];
+      const columnWidths = [3.0, 1.8, 2.4, 1.8, 3.0];
+      columnPositions.forEach((cx, cIdx) => {
+        blocks.push({
+          position: [cx, floorY + 1.8, tower.frontZ],
+          size: [columnWidths[cIdx], FLOOR_HEIGHT - 0.4, 0.8],
+          color: cIdx === 2 ? tower.accentColor : tower.primaryColor,
+          name: `${tower.id} F${floorNum} Col ${cIdx + 1}`,
+        });
+      });
+
+      // 4 Window Bays per floor with waist-high sniper cover & clear glass
+      const bays = [
+        { x: -11.5, width: 6.0 },
+        { x: -3.75, width: 5.5 },
+        { x: 3.75, width: 5.5 },
+        { x: 11.5, width: 6.0 },
+      ];
+
+      bays.forEach((bay, bIdx) => {
+        // Waist-high parapet/sill (1.0m high) - Crouch to reload safely, stand to snipe!
+        blocks.push({
+          position: [bay.x, floorY + 0.9, tower.frontZ],
+          size: [bay.width, 1.0, 0.6],
+          color: tower.sillColor,
+          name: `${tower.id} F${floorNum} Window Sill ${bIdx + 1}`,
+        });
+
+        // Reinforced Sniper Window Glass (bulletPassable: players stay safely inside, sniper bullets & LOS pass through!)
+        blocks.push({
+          position: [bay.x, floorY + 2.1, tower.frontZ],
+          size: [bay.width, 1.5, 0.18],
+          color: 0x7dd3fc,
+          opacity: 0.22,
+          bulletPassable: true,
+          name: `${tower.id} F${floorNum} Window Glass ${bIdx + 1}`,
+        });
+
+        // Window Header / Lintel
+        blocks.push({
+          position: [bay.x, floorY + 2.95, tower.frontZ],
+          size: [bay.width, 0.4, 0.6],
+          color: 0xf8fafc,
+          name: `${tower.id} F${floorNum} Window Lintel ${bIdx + 1}`,
+        });
+      });
+
+      // Office partition / tactical server rack cover inside floor wings
+      blocks.push(
+        { position: [-9.0, floorY + 1.1, tower.z], size: [2.4, 1.8, 1.0], color: 0x64748b, name: 'Cover Rack W' },
+        { position: [9.0, floorY + 1.1, tower.z], size: [2.4, 1.8, 1.0], color: 0x64748b, name: 'Cover Rack E' }
+      );
+    }
+
+    // ROOFTOP (Top Deck at Y = 32.0m) - Leaves shaft open at back-center so players exit cleanly onto roof!
+    const roofY = TOTAL_FLOORS * FLOOR_HEIGHT; // 32.0m
+    blocks.push(
+      { position: [-10.25, roofY + 0.2, tower.z], size: [13.5, 0.4, TOWER_DEPTH], color: 0x1e293b, name: `${tower.id} Roof Slab L` },
+      { position: [10.25, roofY + 0.2, tower.z], size: [13.5, 0.4, TOWER_DEPTH], color: 0x1e293b, name: `${tower.id} Roof Slab R` },
+      { position: [0, roofY + 0.2, frontHalfZ], size: [7.0, 0.4, 7.0], color: 0x1e293b, name: `${tower.id} Roof Hall` },
+      // Perimeter Safety Parapets + Tall Bullet-Passable Glass Barriers (prevents falling off buildings)
+      { position: [0, roofY + 0.9, tower.frontZ], size: [TOWER_WIDTH, 1.0, 0.6], color: tower.accentColor, name: `${tower.id} Roof Front Parapet` },
+      { position: [0, roofY + 0.9, tower.backZ], size: [TOWER_WIDTH, 1.0, 0.6], color: tower.primaryColor, name: `${tower.id} Roof Back Parapet` },
+      { position: [-TOWER_WIDTH * 0.5 + 0.4, roofY + 0.9, tower.z], size: [0.6, 1.0, TOWER_DEPTH], color: tower.primaryColor, name: `${tower.id} Roof West Parapet` },
+      { position: [TOWER_WIDTH * 0.5 - 0.4, roofY + 0.9, tower.z], size: [0.6, 1.0, TOWER_DEPTH], color: tower.primaryColor, name: `${tower.id} Roof East Parapet` },
+
+      // Tall transparent bullet-passable rooftop containment glass (bullets pass through, players cannot jump off!)
+      { position: [0, roofY + 2.7, tower.frontZ], size: [TOWER_WIDTH, 2.6, 0.25], color: 0xbae6fd, opacity: 0.14, bulletPassable: true, name: `${tower.id} Roof Glass Front` },
+      { position: [0, roofY + 2.7, tower.backZ], size: [TOWER_WIDTH, 2.6, 0.25], color: 0xbae6fd, opacity: 0.14, bulletPassable: true, name: `${tower.id} Roof Glass Back` },
+      { position: [-TOWER_WIDTH * 0.5 + 0.4, roofY + 2.7, tower.z], size: [0.25, 2.6, TOWER_DEPTH], color: 0xbae6fd, opacity: 0.14, bulletPassable: true, name: `${tower.id} Roof Glass West` },
+      { position: [TOWER_WIDTH * 0.5 - 0.4, roofY + 2.7, tower.z], size: [0.25, 2.6, TOWER_DEPTH], color: 0xbae6fd, opacity: 0.14, bulletPassable: true, name: `${tower.id} Roof Glass East` },
+
+      // Rooftop Tactical Cover & HVAC Units
+      { position: [-9, roofY + 1.3, tower.z], size: [4.2, 1.8, 3.2], color: 0x94a3b8, name: 'HVAC Unit West' },
+      { position: [9, roofY + 1.3, tower.z], size: [4.2, 1.8, 3.2], color: 0x94a3b8, name: 'HVAC Unit East' }
+    );
+
+    // Tower-specific rooftop landmarks
+    if (tower.isNorth) {
+      blocks.push(
+        { position: [-10, roofY + 0.42, tower.z], size: [6.0, 0.04, 6.0], color: 0xfacc15, name: 'Helipad Accent', noCollision: true },
+        { position: [14.5, roofY + 6.0, tower.z], size: [0.8, 11.5, 0.8], color: 0xef4444, name: 'Radio Mast A' }
+      );
+    } else {
+      blocks.push(
+        { position: [10, roofY + 0.65, tower.z], size: [6.0, 0.6, 4.0], color: 0x0ea5e9, name: 'Solar Panels B' },
+        { position: [-14.5, roofY + 6.0, tower.z], size: [0.8, 11.5, 0.8], color: 0x3b82f6, name: 'Radio Mast B' }
+      );
+    }
+  });
+
+  // 3. Skybridge connecting Tower A and Tower B at 5th Floor (Y = 16.0m)
+  const BRIDGE_Y = 5 * FLOOR_HEIGHT; // 16.0m
+  blocks.push(
+    { position: [0, BRIDGE_Y + 0.2, 0], size: [5.0, 0.4, 30], color: 0x0ea5e9, name: 'Skybridge Walkway' },
+    { position: [-2.4, BRIDGE_Y + 0.8, 0], size: [0.2, 1.0, 30], color: 0x38bdf8, name: 'Skybridge Rail West' },
+    { position: [2.4, BRIDGE_Y + 0.8, 0], size: [0.2, 1.0, 30], color: 0x38bdf8, name: 'Skybridge Rail East' },
+    { position: [0, BRIDGE_Y + 0.2, 0], size: [9.0, 0.45, 6.0], color: 0xfacc15, name: 'Skybridge Lookout Platform' },
+    { position: [-3.8, BRIDGE_Y + 0.9, 0], size: [0.4, 1.0, 5.5], color: 0x1e293b, name: 'Skybridge Cover W' },
+    { position: [3.8, BRIDGE_Y + 0.9, 0], size: [0.4, 1.0, 5.5], color: 0x1e293b, name: 'Skybridge Cover E' }
+  );
+
+  return blocks;
+}
+
 // Helper to generate a grid of walls, buildings, platforms, and jump pads
 export const MAPS: Record<string, MapData> = {
   coastal: {
@@ -282,7 +545,7 @@ export const MAPS: Record<string, MapData> = {
     name: 'Coastal Towers',
     description: 'Vibrant beachfront towers, boardwalk, hangout cafe, and highway built for Sector Domination.',
     skyColor: 0x38bdf8,
-    groundColor: 0xd6b47a,
+    groundColor: 0xfde047,
     sunColor: 0xfffbeb,
     bounds: { minX: -48, maxX: 48, minZ: -32, maxZ: 76 },
     spawnPoints: [
@@ -334,9 +597,9 @@ export const MAPS: Record<string, MapData> = {
     id: 'prism',
     name: 'Prism Courtyard',
     description: 'Vibrant multi-tiered arena with open skyways and elevated jump pads.',
-    skyColor: 0xCFE0FC,
-    groundColor: 0x334155,
-    sunColor: 0xFFFFFF,
+    skyColor: 0x38bdf8,
+    groundColor: 0x475569,
+    sunColor: 0xfffbeb,
     bounds: { minX: -45, maxX: 45, minZ: -45, maxZ: 45 },
     spawnPoints: [
       [-14, 0.2, -14],
@@ -442,9 +705,9 @@ export const MAPS: Record<string, MapData> = {
     id: 'vertigo',
     name: 'Vertigo Skyline',
     description: 'High-altitude rooftop complex with neon skyways and intense verticality.',
-    skyColor: 0xBAE6FD,
-    groundColor: 0x1E1E2E,
-    sunColor: 0xFFFBEB,
+    skyColor: 0x38bdf8,
+    groundColor: 0x334155,
+    sunColor: 0xfffbeb,
     bounds: { minX: -50, maxX: 50, minZ: -50, maxZ: 50 },
     spawnPoints: [
       [-25, 0.2, -25],
@@ -528,9 +791,9 @@ export const MAPS: Record<string, MapData> = {
     id: 'arena',
     name: 'Cubic Colosseum',
     description: 'Geometric gladiatorial arena with concentric rings, ramps, and tactical cover.',
-    skyColor: 0xFDE047,
-    groundColor: 0x1E293B,
-    sunColor: 0xFFFFFF,
+    skyColor: 0x38bdf8,
+    groundColor: 0x475569,
+    sunColor: 0xfffbeb,
     bounds: { minX: -40, maxX: 40, minZ: -40, maxZ: 40 },
     spawnPoints: [
       [-22, 1.2, -22],
@@ -606,5 +869,64 @@ export const MAPS: Record<string, MapData> = {
       { position: [-12, 1, 12], size: [4, 2, 4], color: 0xFBBF24, name: 'Tactical Box SW' },
       { position: [12, 1, 12], size: [4, 2, 4], color: 0xFBBF24, name: 'Tactical Box SE' },
     ],
+  },
+
+  highrise: {
+    id: 'highrise',
+    name: 'Apex Highrise 10F',
+    description: 'Sepasang gedung pencakar langit kembar 10 lantai di atas jurang dalam dengan jendela sniper di setiap tingkat.',
+    skyColor: 0x38bdf8,
+    groundColor: 0x0f172a,
+    sunColor: 0xfffbeb,
+    abyssFloorY: -70,
+    bounds: { minX: -45, maxX: 45, minZ: -40, maxZ: 40 },
+    spawnPoints: [
+      [-11, 29.35, -18], // Tower A 10F Window Bay
+      [11, 29.35, 18],   // Tower B 10F Window Bay
+      [-5, 32.55, -19],  // Tower A Rooftop
+      [5, 32.55, 19],    // Tower B Rooftop
+      [11, 22.95, -18],  // Tower A 8F Window Bay
+      [-11, 22.95, 18],  // Tower B 8F Window Bay
+      [-11, 16.55, -18], // Tower A 6F / Skybridge Level
+      [11, 16.55, 18],   // Tower B 6F / Skybridge Level
+      [0, 16.6, 0],      // Skybridge Center Lookout
+      [4, 10.15, -18],   // Tower A 4F Window Bay
+      [-4, 10.15, 18],   // Tower B 4F Window Bay
+      [-11, 3.75, -18],  // Tower A 2F Window Bay
+      [11, 3.75, 18],    // Tower B 2F Window Bay
+    ],
+    sectorConfig: {
+      invadersSpawns: [
+        [-8, 32.5, -20],
+        [6, 22.8, -18],
+        [-8, 16.4, -18],
+        [-10, 10.0, -18],
+        [0, 0.4, -18],
+      ],
+      defendersSpawns: [
+        [8, 32.5, 20],
+        [-6, 22.8, 18],
+        [8, 16.4, 18],
+        [10, 10.0, 18],
+        [0, 0.4, 18],
+      ],
+      sectors: [
+        {
+          id: 'A',
+          name: 'SECTOR A · NORTH PENTHOUSE',
+          position: [0, 32.4, -22],
+          markerHeight: 12.0,
+          radius: 5.5,
+        },
+        {
+          id: 'B',
+          name: 'SECTOR B · SOUTH PENTHOUSE',
+          position: [0, 32.4, 22],
+          markerHeight: 12.0,
+          radius: 5.5,
+        },
+      ],
+    },
+    blocks: buildHighriseSniperBlocks(),
   },
 };

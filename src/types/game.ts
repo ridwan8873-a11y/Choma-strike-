@@ -18,6 +18,16 @@ export const CHARACTER_COLORS: Record<CharacterColor, ColorDefinition> = {
   cyan: { id: 'cyan', name: 'Electric Cyan', hex: '#06B6D4', num: 0x06B6D4, secondaryHex: '#0891B2' },
 };
 
+export type CharacterSkinId =
+  | 'default'
+  | 'blue_soldier'
+  | 'white_storm'
+  | 'ninja_red'
+  | 'king'
+  | 'camo_soldier'
+  | 'pumpkin'
+  | 'astronaut';
+
 export type WeaponType = 'pistol' | 'rifle' | 'shotgun' | 'sniper' | 'rocket';
 
 export interface WeaponConfig {
@@ -40,7 +50,7 @@ export interface WeaponConfig {
   description: string;
 }
 
-export type GameMode = 'ffa' | 'team' | 'ctf' | 'survival' | 'practice' | 'sector_domination';
+export type GameMode = 'ffa' | 'team' | 'ctf' | 'survival' | 'practice' | 'sector_domination' | 'sniper_duel';
 
 export type DominationTeam = 'invaders' | 'defenders';
 export type FlagTeam = 'red' | 'blue';
@@ -260,6 +270,7 @@ export interface MapBlock {
   isJumpPad?: boolean;
   jumpPower?: number;
   noCollision?: boolean;
+  bulletPassable?: boolean;
   opacity?: number;
 }
 
@@ -284,6 +295,7 @@ export interface MapData {
   skyColor: number;
   groundColor: number;
   sunColor: number;
+  abyssFloorY?: number;
   blocks: MapBlock[];
   spawnPoints: [number, number, number][];
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number };

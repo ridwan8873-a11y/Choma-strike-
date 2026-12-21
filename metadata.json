@@ -1,6 +1,6 @@
 {
-  "name": "Chroma Strike 3D - Minimalist FPS",
-  "description": "A colorful minimalist 3D first-person shooter inspired by Flats FPS, featuring solid color graphics, geometric maps, customizable characters, responsive bot combat, and vibrant bullet effects.",
+  "name": "STRIKE ARENA - 3D Low-Poly FPS",
+  "description": "STRIKE ARENA is a colorful low-poly 3D mobile & PC FPS featuring interactive 3D character skins, legendary weapons, responsive bot combat, and multiple arena modes.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

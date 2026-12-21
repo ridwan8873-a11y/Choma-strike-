@@ -9,6 +9,7 @@ import {
   Users,
   Crown,
   ChevronLeft,
+  ChevronsRight,
   Check,
   Clock,
   MapPin,
@@ -19,8 +20,10 @@ import {
   Smartphone,
   Maximize2,
   Gift,
-  RotateCw,
+  Plus,
+  ShoppingCart,
   Sliders,
+  Sparkles,
 } from 'lucide-react';
 import {
   CharacterColor,
@@ -37,14 +40,22 @@ import {
   EventState,
   getClaimableEventCount,
   loadEventState,
+  toggleLegendaryAwpEquip,
+  toggleLegendaryPistolEquip,
+  toggleLegendaryRifleEquip,
+  toggleLegendaryRocketEquip,
+  toggleLegendaryShotgunEquip,
   togglePrismSkinEquip,
 } from '../game/eventSystem';
+import { getUnseenShopCount, ShopCategory } from '../game/shopSystem';
 import { Lobby3DBackground } from './Lobby3DBackground';
 import { MapPreviewCanvas } from './MapPreviewCanvas';
 import { EventModal } from './EventModal';
+import { ShopModal } from './ShopModal';
 import { CoinsStackSvg } from './ColorClashBannerCanvas';
 import { ControlCustomizerModal } from './ControlCustomizerModal';
 import { formatKeyCode, mergeCustomControls } from '../game/controlsConfig';
+import { soundEngine } from '../audio/SoundEngine';
 
 interface MainMenuProps {
   onStartGame: (
@@ -126,6 +137,18 @@ const SELECTABLE_MODES: ModeDefinition[] = [
     cardTint: 'from-teal-800/60 via-[#164a5b]/85 to-[#16284c]/90',
     icon: Shield,
   },
+  {
+    id: 'sniper_duel',
+    shortTitle: 'Sniper Rooftops',
+    title: 'SNIPER ROOFTOPS',
+    subtitle: 'High-Altitude Sharpshooter Duel · Snipers Only!',
+    description: 'Duel sniper jarak jauh antar gedung 10 tingkat! Semua pemain hanya dibekali Sniper Rifle Apex Vector.',
+    playersLabel: '8 Snipers',
+    timeLabel: '4:00',
+    accentBg: 'from-emerald-400 to-green-600',
+    cardTint: 'from-emerald-900/60 via-[#133527]/85 to-[#16284c]/90',
+    icon: Crosshair,
+  },
 ];
 
 export const MainMenu: React.FC<MainMenuProps> = ({
@@ -140,7 +163,10 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   eventState: externalEventState,
   onUpdateEventState,
 }) => {
-  const [screen, setScreen] = useState<'lobby' | 'select_room' | 'event' | 'weapons' | 'settings' | 'controls'>('lobby');
+  const [screen, setScreen] = useState<
+    'lobby' | 'shop' | 'select_room' | 'event' | 'weapons' | 'settings' | 'controls'
+  >('lobby');
+  const [shopCategory, setShopCategory] = useState<ShopCategory>('skins');
   const [localEventState, setLocalEventState] = useState<EventState>(() => loadEventState());
   const eventState = externalEventState ?? localEventState;
   const setEventState = (next: EventState) => {
@@ -148,6 +174,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
     onUpdateEventState?.(next);
   };
   const claimableEventCount = getClaimableEventCount(eventState);
+  const unseenShopCount = getUnseenShopCount(eventState);
 
   const [selectedMap, setSelectedMap] = useState<string>(MAPS[initialMap] ? initialMap : 'coastal');
   const [selectedMode, setSelectedMode] = useState<GameMode>(
@@ -156,8 +183,16 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   const [selectedColor, setSelectedColor] = useState<CharacterColor>(initialColor);
   const [selectedDomTeam, setSelectedDomTeam] = useState<DominationTeam>('invaders');
   const [selectedFlagTeam, setSelectedFlagTeam] = useState<FlagTeam>('red');
-  const [selectedWeaponPreview, setSelectedWeaponPreview] = useState<WeaponType>('rifle');
+  const [selectedWeaponPreview, setSelectedWeaponPreview] = useState<WeaponType>('rocket');
+  const [lobbyShowcaseWeapon, setLobbyShowcaseWeapon] = useState<'awp' | 'rifle' | 'pistol' | 'shotgun' | 'rocket'>('rocket');
+  const [lobbyShowcaseActive, setLobbyShowcaseActive] = useState<boolean>(false);
   const [showControlEditor, setShowControlEditor] = useState<boolean>(false);
+
+  const openShop = (category: ShopCategory = 'skins') => {
+    soundEngine.playUiClick();
+    setShopCategory(category);
+    setScreen('shop');
+  };
 
   const effectivePreviewColor: CharacterColor =
     screen === 'select_room'
@@ -236,177 +271,320 @@ export const MainMenu: React.FC<MainMenuProps> = ({
       {/* Live Low-Poly Flat-Shaded 3D Arena Background */}
       <Lobby3DBackground
         characterColor={effectivePreviewColor}
-        blurred={screen !== 'lobby'}
+        skinId={eventState.equippedCharacterSkin || 'default'}
+        blurred={screen !== 'lobby' && screen !== 'shop'}
         interactive={screen === 'lobby'}
+        showcaseActive={lobbyShowcaseActive}
         hasCrown={eventState.equippedColorKing}
         hasPrismSkin={eventState.equippedPrismSkin}
+        hasLegendaryAwp={eventState.equippedLegendaryAwp}
+        hasLegendaryRifle={eventState.equippedLegendaryRifle}
+        hasLegendaryPistol={eventState.equippedLegendaryPistol}
+        hasLegendaryShotgun={eventState.equippedLegendaryShotgun}
+        hasLegendaryRocket={eventState.equippedLegendaryRocket}
+        showcaseWeapon={lobbyShowcaseWeapon}
       />
 
-      {/* Subtle atmospheric contrast vignette */}
-      <div className="absolute inset-0 bg-gradient-to-b from-sky-900/20 via-transparent to-slate-950/50 pointer-events-none" />
+      {/* Subtle atmospheric contrast vignette matching bright daytime arena */}
+      <div className="absolute inset-0 bg-gradient-to-b from-sky-400/5 via-transparent to-indigo-950/15 pointer-events-none" />
 
       {/* ========================================================= */}
-      {/* SCREEN 1: LOBBY                                           */}
+      {/* SCREEN 1: LOBBY (Reference 1 STRIKE ARENA Layout)         */}
       {/* ========================================================= */}
       {screen === 'lobby' && (
-        <div className="relative z-10 w-full h-full flex flex-col justify-between p-4 sm:p-6 md:p-8 overflow-y-auto pointer-events-none">
-          {/* Top Bar */}
-          <div className="flex items-start justify-between gap-3 shrink-0">
-            <div className="pointer-events-auto inline-flex items-center gap-2.5 bg-[#1e3a6d]/90 border-2 border-white/25 rounded-2xl px-4 py-2 sm:px-5 sm:py-2.5 shadow-[0_6px_0_rgba(15,23,42,0.55)] -skew-x-6 backdrop-blur-sm">
+        <div className="relative z-10 w-full h-full flex flex-col justify-between p-3 sm:p-5 md:p-6 pointer-events-none">
+          {/* Top Bar: Top-Left Logo + Top-Right Coins/Settings & Players Online */}
+          <div className="flex items-start justify-between gap-2 shrink-0">
+            {/* Top-Left Logo: STRIKE ARENA */}
+            <div className="pointer-events-auto inline-flex items-center gap-2.5 bg-gradient-to-b from-[#234785]/95 to-[#162d5c]/95 border-2 border-[#5b8ae0]/70 rounded-2xl px-3.5 py-1.5 sm:px-5 sm:py-2 shadow-[0_5px_0_rgba(15,23,42,0.55)] -skew-x-6 backdrop-blur-sm">
               <div className="skew-x-6 flex items-center gap-2.5">
-                <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-amber-400/15 border border-amber-300/40 flex items-center justify-center">
-                  <Crown className="w-5 h-5 sm:w-6 sm:h-6 text-[#facc15] fill-[#facc15] drop-shadow" />
-                </div>
+                <Crown className="w-6 h-6 sm:w-8 sm:h-8 text-[#facc15] fill-[#facc15] drop-shadow" />
                 <div className="leading-none">
-                  <div className="text-base sm:text-2xl font-black tracking-tight uppercase text-white drop-shadow">
-                    CHROMA
-                  </div>
-                  <div className="text-xs sm:text-base font-black tracking-wider uppercase text-[#fde047] -mt-0.5">
+                  <div className="text-sm sm:text-xl font-black tracking-tight uppercase text-white drop-shadow">
                     STRIKE
+                  </div>
+                  <div className="text-xs sm:text-lg font-black tracking-wider uppercase text-white -mt-0.5">
+                    ARENA
                   </div>
                 </div>
               </div>
             </div>
 
-            <div className="pointer-events-auto flex items-center gap-2">
-              <button
-                onClick={() => setScreen('event')}
-                className="h-9 sm:h-11 px-3 rounded-xl bg-gradient-to-r from-red-600 to-rose-500 hover:from-red-500 hover:to-rose-400 border-2 border-amber-300/70 flex items-center gap-1.5 shadow-[0_4px_0_rgba(127,29,29,0.75)] active:translate-y-0.5 transition-all cursor-pointer"
-                title="Buka Event Color Clash"
-              >
-                <CoinsStackSvg className="w-5 h-5" />
-                <span className="text-xs sm:text-sm font-black text-[#fde047] tabular-nums">
-                  {eventState.coins}
-                </span>
-                <span className="text-[10px] sm:text-xs font-black uppercase text-white hidden sm:inline">
-                  · EVENT
-                </span>
-              </button>
+            {/* Top-Right Cluster: Coins + Settings above Players Online */}
+            <div className="pointer-events-auto flex flex-col items-end gap-1.5 sm:gap-2">
+              <div className="flex items-center gap-2">
+                <div className="h-9 sm:h-11 pl-2.5 pr-1.5 rounded-xl bg-[#162d5c]/95 border-2 border-[#5b8ae0]/60 flex items-center gap-2 shadow-[0_4px_0_rgba(15,23,42,0.55)]">
+                  <CoinsStackSvg className="w-5 h-5 sm:w-6 sm:h-6 shrink-0" />
+                  <span className="text-xs sm:text-base font-black text-white tabular-nums min-w-[22px] text-right">
+                    {eventState.coins}
+                  </span>
+                  <button
+                    onClick={() => openShop('currency')}
+                    className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-gradient-to-b from-[#38bdf8] to-[#0284c7] hover:from-[#7dd3fc] hover:to-[#0ea5e9] border border-white/40 flex items-center justify-center cursor-pointer active:scale-95 transition-transform"
+                    title="Dapatkan Koin"
+                  >
+                    <Plus className="w-4 h-4 text-white" strokeWidth={3.5} />
+                  </button>
+                </div>
 
-              {onToggleMute && (
                 <button
-                  onClick={onToggleMute}
-                  className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl bg-[#1e3a6d]/90 hover:bg-[#274b8c] border-2 border-white/25 flex items-center justify-center shadow-[0_4px_0_rgba(15,23,42,0.55)] active:translate-y-0.5 transition-all cursor-pointer"
-                  title={isMuted ? 'Unmute Sound' : 'Mute Sound'}
+                  onClick={() => {
+                    soundEngine.playUiClick();
+                    setScreen('settings');
+                  }}
+                  className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl bg-[#1e3a6d]/95 hover:bg-[#2a5194] border-2 border-[#5b8ae0]/60 flex items-center justify-center shadow-[0_4px_0_rgba(15,23,42,0.55)] active:translate-y-0.5 transition-all cursor-pointer"
+                  title="Settings"
                 >
-                  {isMuted ? (
-                    <VolumeX className="w-4 h-4 sm:w-5 sm:h-5 text-red-400" />
-                  ) : (
-                    <Volume2 className="w-4 h-4 sm:w-5 sm:h-5 text-white" />
-                  )}
+                  <SettingsIcon className="w-4 h-4 sm:w-5 sm:h-5 text-white" />
                 </button>
-              )}
-              <button
-                onClick={toggleFullscreen}
-                className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl bg-[#1e3a6d]/90 hover:bg-[#274b8c] border-2 border-white/25 flex items-center justify-center shadow-[0_4px_0_rgba(15,23,42,0.55)] active:translate-y-0.5 transition-all cursor-pointer"
-                title="Fullscreen"
-              >
-                <Maximize2 className="w-4 h-4 sm:w-5 sm:h-5 text-white" />
-              </button>
-              <button
-                onClick={() => setScreen('settings')}
-                className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl bg-[#1e3a6d]/90 hover:bg-[#274b8c] border-2 border-white/25 flex items-center justify-center shadow-[0_4px_0_rgba(15,23,42,0.55)] active:translate-y-0.5 transition-all cursor-pointer"
-                title="Settings"
-              >
-                <SettingsIcon className="w-4 h-4 sm:w-5 sm:h-5 text-white" />
-              </button>
+              </div>
+
+              <div className="bg-[#162d5c]/92 border-2 border-[#5b8ae0]/50 rounded-xl px-3 py-1 sm:px-3.5 sm:py-1.5 shadow-[0_4px_0_rgba(15,23,42,0.45)] flex items-center gap-2.5 backdrop-blur-sm">
+                <Users className="w-4 h-4 sm:w-5 sm:h-5 text-white shrink-0" />
+                <div className="leading-tight text-center">
+                  <div className="text-[9px] sm:text-[10px] font-bold text-sky-100">
+                    Players Online
+                  </div>
+                  <div className="text-xs sm:text-base font-black text-white tabular-nums leading-none">
+                    0
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
 
-          {/* Left Stack + Bottom-Right Color Picker */}
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 my-auto sm:my-0 py-2">
-            <div className="pointer-events-auto flex flex-col gap-2 w-56 sm:w-64">
+          {/* Middle Section: Compact Left Menu Stack (Leaves Center Character 100% Clear) */}
+          <div className="flex items-center justify-between my-auto py-1">
+            <div className="pointer-events-auto flex flex-col gap-1.5 sm:gap-2 w-40 sm:w-52 md:w-56">
+              {/* 1. PLAY (Most Prominent Yellow Button) */}
               <button
-                onClick={() => setScreen('select_room')}
-                className="w-full py-3.5 sm:py-4 px-5 rounded-2xl bg-gradient-to-b from-[#fde047] to-[#facc15] hover:from-[#fef08a] hover:to-[#fde047] border-[3px] border-[#fef9c3] text-slate-900 font-black text-xl sm:text-3xl tracking-wide flex items-center justify-center gap-2.5 shadow-[0_6px_0_#b45309,0_14px_25px_rgba(0,0,0,0.45)] active:translate-y-1 active:shadow-[0_2px_0_#b45309] transition-all cursor-pointer"
+                onClick={() => {
+                  soundEngine.playUiClick();
+                  setScreen('select_room');
+                }}
+                className="w-full min-h-[44px] py-2 sm:py-3 px-4 rounded-2xl bg-gradient-to-b from-[#fde047] to-[#facc15] hover:from-[#fef08a] hover:to-[#fde047] border-[3px] border-[#fef9c3] text-slate-900 font-black text-lg sm:text-2xl tracking-wide flex items-center justify-center gap-2 shadow-[0_5px_0_#b45309,0_10px_22px_rgba(0,0,0,0.35)] active:translate-y-0.5 active:shadow-[0_2px_0_#b45309] transition-all cursor-pointer"
               >
-                <Play className="w-6 h-6 sm:w-7 sm:h-7 fill-slate-900 text-slate-900" />
+                <Play className="w-5 h-5 sm:w-7 sm:h-7 fill-slate-900 text-slate-900 shrink-0" />
                 <span>PLAY</span>
               </button>
 
+              {/* 2. SHOP (Blue Button + Shopping Cart + Red New-Item Badge) */}
               <button
-                onClick={() => setScreen('event')}
-                className="relative w-full py-2.5 sm:py-3 px-4 rounded-xl bg-gradient-to-r from-[#ef4444] to-[#e11d48] hover:from-[#f87171] hover:to-[#f43f5e] border-2 border-amber-300/75 text-white font-black text-xs sm:text-sm tracking-wider uppercase flex items-center justify-between gap-2 shadow-[0_4px_0_rgba(127,29,29,0.75)] active:translate-y-0.5 transition-all cursor-pointer"
+                onClick={() => openShop('skins')}
+                className="relative w-full min-h-[40px] py-2 sm:py-2.5 px-4 rounded-xl bg-gradient-to-b from-[#1d8cff] to-[#0a60dc] hover:from-[#389eff] hover:to-[#1572f0] border-2 border-[#7cc4ff] text-white font-black text-sm sm:text-lg tracking-wide uppercase flex items-center gap-2.5 shadow-[0_4px_0_#073a8d] active:translate-y-0.5 transition-all cursor-pointer"
               >
-                <span className="flex items-center gap-2.5">
-                  <Gift className="w-4 h-4 sm:w-5 sm:h-5 text-[#fde047] shrink-0" />
-                  <span>EVENT · COLOR CLASH</span>
-                </span>
-                {claimableEventCount > 0 && (
-                  <span className="px-1.5 py-0.5 rounded bg-[#fde047] text-slate-900 text-[10px] font-black tabular-nums">
-                    {claimableEventCount}
+                <ShoppingCart className="w-5 h-5 sm:w-6 sm:h-6 text-white shrink-0" strokeWidth={2.4} />
+                <span>SHOP</span>
+                {unseenShopCount > 0 && (
+                  <span className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1 rounded-full bg-red-600 border-2 border-white text-white text-[10px] font-black flex items-center justify-center shadow-md tabular-nums">
+                    {unseenShopCount}
                   </span>
                 )}
               </button>
 
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  onClick={() => setScreen('weapons')}
-                  className="py-2.5 px-3 rounded-xl bg-[#244375]/90 hover:bg-[#2d528f] border-2 border-white/25 text-white font-black text-[11px] sm:text-xs tracking-wide uppercase flex items-center gap-2 shadow-[0_4px_0_rgba(15,23,42,0.6)] active:translate-y-0.5 transition-all cursor-pointer backdrop-blur-sm"
-                >
-                  <Crosshair className="w-4 h-4 text-[#fde047] shrink-0" />
-                  <span>WEAPONS</span>
-                </button>
-
-                <button
-                  onClick={() => setScreen('settings')}
-                  className="py-2.5 px-3 rounded-xl bg-[#244375]/90 hover:bg-[#2d528f] border-2 border-white/25 text-white font-black text-[11px] sm:text-xs tracking-wide uppercase flex items-center gap-2 shadow-[0_4px_0_rgba(15,23,42,0.6)] active:translate-y-0.5 transition-all cursor-pointer backdrop-blur-sm"
-                >
-                  <SettingsIcon className="w-4 h-4 text-sky-300 shrink-0" />
-                  <span>SETTINGS</span>
-                </button>
-              </div>
-
+              {/* 3. WEAPONS */}
               <button
-                onClick={() => setScreen('controls')}
-                className="w-full py-2 sm:py-2.5 px-4 rounded-xl bg-[#244375]/90 hover:bg-[#2d528f] border-2 border-white/25 text-white font-black text-[11px] sm:text-xs tracking-wider uppercase flex items-center gap-3 shadow-[0_4px_0_rgba(15,23,42,0.6)] active:translate-y-0.5 transition-all cursor-pointer backdrop-blur-sm"
+                onClick={() => {
+                  soundEngine.playUiClick();
+                  setScreen('weapons');
+                }}
+                className="w-full min-h-[38px] py-1.5 sm:py-2 px-4 rounded-xl bg-gradient-to-b from-[#2b4c8a] to-[#1d3768] hover:from-[#365ca3] hover:to-[#244480] border-2 border-[#5c86cf]/65 text-white font-black text-xs sm:text-sm tracking-wider uppercase flex items-center gap-2.5 shadow-[0_4px_0_rgba(15,23,42,0.55)] active:translate-y-0.5 transition-all cursor-pointer"
               >
-                <Info className="w-4 h-4 text-emerald-300 shrink-0" />
-                <span>CONTROLS &amp; GUIDE</span>
+                <svg
+                  viewBox="0 0 24 24"
+                  className="w-4 h-4 sm:w-5 sm:h-5 text-white fill-current shrink-0"
+                  aria-hidden="true"
+                >
+                  <path d="M3 7h15l2 2v3h-5l-1 2h-3l-.8-2H7.6L6 18H3l1.4-6H3V7z" />
+                </svg>
+                <span>WEAPONS</span>
+              </button>
+
+              {/* 4. SETTINGS */}
+              <button
+                onClick={() => {
+                  soundEngine.playUiClick();
+                  setScreen('settings');
+                }}
+                className="w-full min-h-[38px] py-1.5 sm:py-2 px-4 rounded-xl bg-gradient-to-b from-[#2b4c8a] to-[#1d3768] hover:from-[#365ca3] hover:to-[#244480] border-2 border-[#5c86cf]/65 text-white font-black text-xs sm:text-sm tracking-wider uppercase flex items-center gap-2.5 shadow-[0_4px_0_rgba(15,23,42,0.55)] active:translate-y-0.5 transition-all cursor-pointer"
+              >
+                <SettingsIcon className="w-4 h-4 sm:w-5 sm:h-5 text-white shrink-0" />
+                <span>SETTINGS</span>
+              </button>
+
+              {/* 5. ABOUT */}
+              <button
+                onClick={() => {
+                  soundEngine.playUiClick();
+                  setScreen('controls');
+                }}
+                className="w-full min-h-[38px] py-1.5 sm:py-2 px-4 rounded-xl bg-gradient-to-b from-[#2b4c8a] to-[#1d3768] hover:from-[#365ca3] hover:to-[#244480] border-2 border-[#5c86cf]/65 text-white font-black text-xs sm:text-sm tracking-wider uppercase flex items-center gap-2.5 shadow-[0_4px_0_rgba(15,23,42,0.55)] active:translate-y-0.5 transition-all cursor-pointer"
+              >
+                <Info className="w-4 h-4 sm:w-5 sm:h-5 text-white shrink-0" />
+                <span>ABOUT</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Bottom Bar: Mode/Map Pill + Optional Showcase Switcher + Yellow START MATCH >> */}
+          <div className="shrink-0 flex flex-wrap items-end justify-between gap-2 sm:gap-3">
+            {/* Showcase quick pills ONLY shown when user enabled 3D Showcase in WEAPONS */}
+            <div className="hidden lg:flex w-44 shrink-0" />
+
+            <div className="flex flex-col items-center gap-1.5 flex-1 min-w-[200px]">
+              {lobbyShowcaseActive && (
+                <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-1 bg-[#0b152b]/88 border border-white/25 rounded-full p-1 backdrop-blur-md shadow-xl">
+                  {eventState.equippedLegendaryRocket && (
+                    <button
+                      onClick={() => {
+                        soundEngine.resume();
+                        soundEngine.playRocketShowcaseLock();
+                        setLobbyShowcaseWeapon('rocket');
+                      }}
+                      className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer ${
+                        lobbyShowcaseWeapon === 'rocket'
+                          ? 'bg-gradient-to-r from-violet-600 via-fuchsia-500 to-rose-500 text-white shadow'
+                          : 'text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      Singularity
+                    </button>
+                  )}
+                  {eventState.equippedLegendaryShotgun && (
+                    <button
+                      onClick={() => {
+                        soundEngine.resume();
+                        soundEngine.playShotgunShowcasePump();
+                        setLobbyShowcaseWeapon('shotgun');
+                      }}
+                      className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer ${
+                        lobbyShowcaseWeapon === 'shotgun'
+                          ? 'bg-gradient-to-r from-sky-500 via-cyan-300 to-indigo-400 text-slate-950 shadow'
+                          : 'text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      Frost
+                    </button>
+                  )}
+                  {eventState.equippedLegendaryPistol && (
+                    <button
+                      onClick={() => {
+                        soundEngine.resume();
+                        soundEngine.playPistolShowcaseDraw();
+                        setLobbyShowcaseWeapon('pistol');
+                      }}
+                      className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer ${
+                        lobbyShowcaseWeapon === 'pistol'
+                          ? 'bg-gradient-to-r from-emerald-500 via-lime-400 to-purple-500 text-slate-950 shadow'
+                          : 'text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      Venom
+                    </button>
+                  )}
+                  {eventState.equippedLegendaryRifle && (
+                    <button
+                      onClick={() => {
+                        soundEngine.resume();
+                        soundEngine.playRifleShowcaseIgnite();
+                        setLobbyShowcaseWeapon('rifle');
+                      }}
+                      className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer ${
+                        lobbyShowcaseWeapon === 'rifle'
+                          ? 'bg-gradient-to-r from-red-600 via-orange-500 to-amber-400 text-white shadow'
+                          : 'text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      Inferno
+                    </button>
+                  )}
+                  {eventState.equippedLegendaryAwp && (
+                    <button
+                      onClick={() => {
+                        soundEngine.resume();
+                        soundEngine.playAwpShowcaseLift();
+                        setLobbyShowcaseWeapon('awp');
+                      }}
+                      className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer ${
+                        lobbyShowcaseWeapon === 'awp'
+                          ? 'bg-gradient-to-r from-amber-400 via-cyan-400 to-fuchsia-400 text-slate-950 shadow'
+                          : 'text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      Celestial
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {/* Bottom-Center Mode | Map Bar (Matches Reference 1) */}
+              <button
+                onClick={() => {
+                  soundEngine.playUiClick();
+                  setScreen('select_room');
+                }}
+                className="pointer-events-auto bg-[#162d5c]/92 hover:bg-[#1e3d7a] border-2 border-[#5b8ae0]/55 rounded-xl px-3 py-1.5 sm:px-4 sm:py-2 backdrop-blur-md shadow-[0_4px_0_rgba(15,23,42,0.55)] flex items-center gap-2.5 sm:gap-3.5 transition-all cursor-pointer active:translate-y-0.5"
+                title="Ubah Mode & Map"
+              >
+                <div className="flex items-center gap-2">
+                  <Crosshair className="w-5 h-5 text-white shrink-0" />
+                  <div className="text-left leading-tight">
+                    <div className="text-[9px] sm:text-[10px] font-black text-[#facc15]">
+                      Mode:
+                    </div>
+                    <div className="text-xs sm:text-sm font-black text-white whitespace-nowrap">
+                      {activeModeInfo.shortTitle}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="h-6 w-px bg-white/25" />
+
+                <div className="flex items-center gap-2">
+                  <div className="w-10 h-6 sm:w-12 sm:h-7 rounded-md overflow-hidden border border-white/30 shrink-0 hidden xs:block sm:block">
+                    <MapPreviewCanvas map={currentMap} />
+                  </div>
+                  <div className="text-left leading-tight">
+                    <div className="text-[9px] sm:text-[10px] font-black text-[#facc15]">
+                      Map:
+                    </div>
+                    <div className="text-xs sm:text-sm font-black text-white whitespace-nowrap">
+                      {currentMap.name}
+                    </div>
+                  </div>
+                </div>
               </button>
             </div>
 
-            <div className="pointer-events-none hidden sm:flex items-center gap-1.5 bg-[#162a4f]/70 border border-white/15 rounded-full px-3 py-1 text-[11px] font-bold text-sky-100/90 backdrop-blur-sm self-end">
-              <RotateCw className="w-3.5 h-3.5 text-[#fde047]" />
-              <span>Geser layar untuk putar 360°</span>
-            </div>
-
-            <div className="pointer-events-auto bg-[#162a4f]/88 border-2 border-white/20 rounded-2xl p-2.5 sm:p-3 backdrop-blur-md shadow-2xl self-start sm:self-end">
-              <div className="flex items-center justify-between gap-3 mb-1.5">
-                <span className="text-[10px] font-black uppercase tracking-wider text-sky-200">
-                  CHARACTER COLOR
-                </span>
-                <span
-                  className="text-[10px] font-black uppercase px-2 py-0.5 rounded bg-black/35"
-                  style={{ color: CHARACTER_COLORS[selectedColor].hex }}
-                >
-                  {CHARACTER_COLORS[selectedColor].name}
-                </span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                {colorOptions.map((c) => {
-                  const def = CHARACTER_COLORS[c];
-                  const active = selectedColor === c;
-                  return (
-                    <button
-                      key={c}
-                      onClick={() => setSelectedColor(c)}
-                      className={`w-6 h-6 sm:w-7 sm:h-7 rounded-lg transition-all cursor-pointer flex items-center justify-center ${
-                        active
-                          ? 'ring-2 ring-white scale-110 shadow-lg'
-                          : 'opacity-80 hover:opacity-100 hover:scale-105'
-                      }`}
-                      style={{ backgroundColor: def.hex }}
-                      title={def.name}
-                    >
-                      {active && <Check className="w-3.5 h-3.5 text-white drop-shadow" strokeWidth={3} />}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+            {/* Bottom-Right Yellow START MATCH >> Button (Matches Reference 1) */}
+            <button
+              onClick={() => {
+                soundEngine.playUiClick();
+                handleLaunchMatch();
+              }}
+              className="pointer-events-auto min-h-[44px] py-2 sm:py-3 px-4 sm:px-7 rounded-2xl bg-gradient-to-b from-[#fde047] to-[#facc15] hover:from-[#fef08a] hover:to-[#fde047] border-[3px] border-[#fef9c3] text-slate-900 font-black text-sm sm:text-lg lg:text-xl tracking-wide uppercase flex items-center justify-center gap-1.5 shadow-[0_5px_0_#b45309,0_10px_22px_rgba(0,0,0,0.35)] active:translate-y-0.5 active:shadow-[0_2px_0_#b45309] transition-all cursor-pointer shrink-0"
+            >
+              <span className="italic">START MATCH</span>
+              <ChevronsRight className="w-5 h-5 sm:w-6 sm:h-6 text-slate-900 shrink-0" strokeWidth={3} />
+            </button>
           </div>
         </div>
+      )}
+
+      {/* ========================================================= */}
+      {/* SCREEN 1B: SHOP SYSTEM (Reference 2 Full UI)              */}
+      {/* ========================================================= */}
+      {screen === 'shop' && (
+        <ShopModal
+          eventState={eventState}
+          playerColor={selectedColor}
+          initialCategory={shopCategory}
+          onUpdateEventState={setEventState}
+          onClose={() => setScreen('lobby')}
+          onOpenSettings={() => setScreen('settings')}
+          onOpenEvent={() => setScreen('event')}
+          onGoToPlay={() => setScreen('select_room')}
+        />
       )}
 
       {/* ========================================================= */}
@@ -476,6 +654,8 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                         setSelectedMode(mode.id);
                         if (mode.id === 'sector_domination' && MAPS.coastal) {
                           setSelectedMap('coastal');
+                        } else if (mode.id === 'sniper_duel' && MAPS.highrise) {
+                          setSelectedMap('highrise');
                         }
                       }}
                       className={`relative w-full flex-1 rounded-xl px-2 py-1.5 sm:px-2.5 sm:py-2 flex items-center gap-2.5 sm:gap-3 text-left transition-all cursor-pointer bg-gradient-to-r ${mode.cardTint} ${
@@ -684,7 +864,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
       {/* ========================================================= */}
       {screen === 'weapons' && (
         <div className="relative z-10 w-full h-full flex flex-col p-4 sm:p-6 md:p-8 overflow-y-auto">
-          <div className="flex items-center justify-between mb-4 max-w-4xl mx-auto w-full">
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-4 max-w-4xl mx-auto w-full">
             <div className="flex items-center gap-3">
               <button
                 onClick={() => setScreen('lobby')}
@@ -698,9 +878,63 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                 </h2>
               </div>
             </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => {
+                  soundEngine.playUiClick();
+                  setLobbyShowcaseActive((v) => !v);
+                }}
+                className={`px-3.5 py-2 rounded-xl border-2 text-xs font-black uppercase flex items-center gap-2 cursor-pointer transition-all ${
+                  lobbyShowcaseActive
+                    ? 'bg-gradient-to-r from-amber-400 to-orange-500 border-white text-slate-950 shadow-[0_0_14px_rgba(251,191,36,0.45)]'
+                    : 'bg-[#1e3a6d] border-white/25 text-sky-100 hover:bg-[#284d8d]'
+                }`}
+              >
+                <Sparkles className="w-4 h-4" />
+                <span>Lobby 3D Showcase: {lobbyShowcaseActive ? 'ON' : 'OFF'}</span>
+              </button>
+              <button
+                onClick={() => openShop('weapons')}
+                className="px-3.5 py-2 rounded-xl bg-gradient-to-b from-[#1d8cff] to-[#0a60dc] border-2 border-[#7cc4ff] text-white text-xs font-black uppercase flex items-center gap-1.5 cursor-pointer"
+              >
+                <ShoppingCart className="w-4 h-4" />
+                <span>Shop</span>
+              </button>
+            </div>
           </div>
 
           <div className="bg-[#112446]/90 border-2 border-white/25 rounded-2xl p-5 sm:p-7 max-w-4xl mx-auto w-full backdrop-blur-md shadow-2xl my-auto">
+            {/* Base Character Color Selector for Default Skin */}
+            <div className="flex flex-wrap items-center justify-between gap-3 bg-black/30 border border-white/15 rounded-xl p-3 mb-4">
+              <div className="text-xs font-black uppercase tracking-wider text-sky-200">
+                WARNA KARAKTER DEFAULT:{' '}
+                <span style={{ color: CHARACTER_COLORS[selectedColor].hex }}>
+                  {CHARACTER_COLORS[selectedColor].name}
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                {colorOptions.map((c) => {
+                  const def = CHARACTER_COLORS[c];
+                  const active = selectedColor === c;
+                  return (
+                    <button
+                      key={c}
+                      onClick={() => setSelectedColor(c)}
+                      className={`w-7 h-7 rounded-lg transition-all cursor-pointer flex items-center justify-center ${
+                        active
+                          ? 'ring-2 ring-white scale-110 shadow-lg'
+                          : 'opacity-80 hover:opacity-100 hover:scale-105'
+                      }`}
+                      style={{ backgroundColor: def.hex }}
+                      title={def.name}
+                    >
+                      {active && <Check className="w-3.5 h-3.5 text-white drop-shadow" strokeWidth={3} />}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 mb-5">
               {(Object.keys(WEAPON_CONFIGS) as WeaponType[]).map((wKey) => {
                 const w = WEAPON_CONFIGS[wKey];
@@ -717,9 +951,49 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                   >
                     <div
                       className="w-full h-3 rounded-md mb-2"
-                      style={{ backgroundColor: w.colorHex }}
+                      style={{
+                        background:
+                          wKey === 'sniper' && eventState.equippedLegendaryAwp
+                            ? 'linear-gradient(90deg, #0b1020 0%, #fbbf24 40%, #06b6d4 75%, #d946ef 100%)'
+                            : wKey === 'rifle' && eventState.equippedLegendaryRifle
+                              ? 'linear-gradient(90deg, #111018 0%, #dc2626 38%, #f97316 72%, #facc15 100%)'
+                              : wKey === 'pistol' && eventState.equippedLegendaryPistol
+                                ? 'linear-gradient(90deg, #0c1614 0%, #10b981 38%, #84cc16 72%, #a855f7 100%)'
+                                : wKey === 'shotgun' && eventState.equippedLegendaryShotgun
+                                  ? 'linear-gradient(90deg, #082f49 0%, #0284c7 38%, #67e8f9 72%, #818cf8 100%)'
+                                  : wKey === 'rocket' && eventState.equippedLegendaryRocket
+                                    ? 'linear-gradient(90deg, #0a071a 0%, #7c3aed 38%, #f43f5e 72%, #f5d0fe 100%)'
+                                    : w.colorHex,
+                      }}
                     />
-                    <div className="font-black text-xs text-white uppercase">{w.name}</div>
+                    <div className="flex items-center justify-between gap-1">
+                      <div className="font-black text-xs text-white uppercase">{w.name}</div>
+                      {wKey === 'sniper' && eventState.equippedLegendaryAwp && (
+                        <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-amber-400/20 border border-amber-300/70 text-amber-300">
+                          LEGEND
+                        </span>
+                      )}
+                      {wKey === 'rifle' && eventState.equippedLegendaryRifle && (
+                        <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-orange-500/25 border border-orange-400/80 text-orange-300">
+                          LEGEND
+                        </span>
+                      )}
+                      {wKey === 'pistol' && eventState.equippedLegendaryPistol && (
+                        <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-emerald-500/25 border border-lime-400/80 text-lime-300">
+                          LEGEND
+                        </span>
+                      )}
+                      {wKey === 'shotgun' && eventState.equippedLegendaryShotgun && (
+                        <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-sky-500/25 border border-cyan-300/80 text-cyan-200">
+                          LEGEND
+                        </span>
+                      )}
+                      {wKey === 'rocket' && eventState.equippedLegendaryRocket && (
+                        <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-violet-500/30 border border-rose-400/80 text-fuchsia-200">
+                          LEGEND
+                        </span>
+                      )}
+                    </div>
                     <div className="text-[10px] text-sky-200 uppercase font-bold">{wKey}</div>
                   </button>
                 );
@@ -747,36 +1021,194 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                     </div>
 
                     {selectedWeaponPreview === 'rifle' && (
-                      <div className="mt-4 rounded-xl border border-purple-400/40 bg-purple-950/50 p-3 flex items-center justify-between gap-3">
-                        <div className="min-w-0">
-                          <div className="text-[11px] font-black uppercase text-cyan-300">
-                            Skin Event: Prism (Pulse-4)
+                      <div className="mt-4 space-y-2.5">
+                        <div className="rounded-xl border-2 border-orange-500/80 bg-gradient-to-br from-[#160b0f] via-[#2b0f12] to-[#1a1014] p-3.5 shadow-[0_0_24px_rgba(249,115,22,0.28)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 mb-1">
+                              <span className="px-2 py-0.5 rounded bg-gradient-to-r from-red-600 to-orange-500 text-white text-[9px] font-black uppercase tracking-wider">
+                                ✦ Legendary
+                              </span>
+                              <span className="text-xs font-black uppercase bg-gradient-to-r from-red-400 via-orange-300 to-yellow-300 bg-clip-text text-transparent">
+                                PULSE-4 · Inferno Wyrm
+                              </span>
+                            </div>
+                            <div className="text-[11px] text-orange-100/90 leading-snug">
+                              Rifle vulkanik naga obsidian dengan rahang laras terbelah saat menembak, inti magma berputar, sirip punggung melayang, semburan api dragon-breath &amp; pilar lava kill.
+                            </div>
                           </div>
-                          <div className="text-[11px] text-purple-100/90">
-                            {eventState.unlockedPrismSkin
-                              ? 'Skin ungu-sian eksklusif dari Event Color Clash.'
-                              : 'Buka dengan menang 5x atau Tahap 2 Event Color Clash.'}
-                          </div>
-                        </div>
-                        {eventState.unlockedPrismSkin ? (
                           <button
-                            onClick={() => setEventState(togglePrismSkinEquip())}
-                            className={`px-3 py-1.5 rounded-lg text-xs font-black uppercase border shrink-0 cursor-pointer transition-colors ${
-                              eventState.equippedPrismSkin
-                                ? 'bg-emerald-500 border-white text-white'
-                                : 'bg-[#fde047] border-amber-900 text-slate-900'
+                            onClick={() => {
+                              const next = toggleLegendaryRifleEquip();
+                              setEventState(next);
+                              if (next.equippedLegendaryRifle) setLobbyShowcaseWeapon('rifle');
+                            }}
+                            className={`px-3.5 py-2 rounded-lg text-xs font-black uppercase border shrink-0 cursor-pointer transition-all ${
+                              eventState.equippedLegendaryRifle
+                                ? 'bg-gradient-to-r from-red-600 via-orange-500 to-amber-400 border-white text-white shadow-[0_0_16px_rgba(249,115,22,0.5)]'
+                                : 'bg-slate-800 border-orange-400/50 text-orange-200 hover:bg-slate-700'
                             }`}
                           >
-                            {eventState.equippedPrismSkin ? 'Dipakai ✓' : 'Pakai Skin'}
+                            {eventState.equippedLegendaryRifle ? 'Dipakai ✓' : 'Pakai Skin'}
                           </button>
-                        ) : (
-                          <button
-                            onClick={() => setScreen('event')}
-                            className="px-3 py-1.5 rounded-lg text-xs font-black uppercase bg-blue-600 hover:bg-blue-500 border border-sky-200/50 text-white shrink-0 cursor-pointer"
-                          >
-                            Ke Event
-                          </button>
-                        )}
+                        </div>
+
+                        <div className="rounded-xl border border-purple-400/40 bg-purple-950/50 p-3 flex items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <div className="text-[11px] font-black uppercase text-cyan-300">
+                              Skin Event: Prism (Pulse-4)
+                            </div>
+                            <div className="text-[11px] text-purple-100/90">
+                              {eventState.equippedLegendaryRifle
+                                ? 'Nonaktifkan Inferno Wyrm di atas untuk memakai Prism.'
+                                : eventState.unlockedPrismSkin
+                                  ? 'Skin ungu-sian eksklusif dari Event Color Clash.'
+                                  : 'Buka dengan menang 5x atau Tahap 2 Event Color Clash.'}
+                            </div>
+                          </div>
+                          {eventState.unlockedPrismSkin ? (
+                            <button
+                              onClick={() => setEventState(togglePrismSkinEquip())}
+                              className={`px-3 py-1.5 rounded-lg text-xs font-black uppercase border shrink-0 cursor-pointer transition-colors ${
+                                eventState.equippedPrismSkin
+                                  ? 'bg-emerald-500 border-white text-white'
+                                  : 'bg-[#fde047] border-amber-900 text-slate-900'
+                              }`}
+                            >
+                              {eventState.equippedPrismSkin ? 'Dipakai ✓' : 'Pakai Skin'}
+                            </button>
+                          ) : (
+                            <button
+                              onClick={() => setScreen('event')}
+                              className="px-3 py-1.5 rounded-lg text-xs font-black uppercase bg-blue-600 hover:bg-blue-500 border border-sky-200/50 text-white shrink-0 cursor-pointer"
+                            >
+                              Ke Event
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                    {selectedWeaponPreview === 'sniper' && (
+                      <div className="mt-4 rounded-xl border-2 border-amber-400/75 bg-gradient-to-br from-[#0b1020] via-[#17153b] to-[#0f172a] p-3.5 shadow-[0_0_24px_rgba(251,191,36,0.22)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 mb-1">
+                            <span className="px-2 py-0.5 rounded bg-amber-400 text-[#090d1e] text-[9px] font-black uppercase tracking-wider">
+                              ✦ Legendary
+                            </span>
+                            <span className="text-xs font-black uppercase bg-gradient-to-r from-amber-300 via-cyan-200 to-fuchsia-300 bg-clip-text text-transparent">
+                              AWP · Celestial Sovereign
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-slate-200/90 leading-snug">
+                            Senjata transformasi 3D dengan sayap melayang, laras railgun terbelah, cincin energi berputar, scope 8x royal, tracer ganda & pilar cahaya kill.
+                          </div>
+                        </div>
+                        <button
+                          onClick={() => {
+                            const next = toggleLegendaryAwpEquip();
+                            setEventState(next);
+                            if (next.equippedLegendaryAwp) setLobbyShowcaseWeapon('awp');
+                          }}
+                          className={`px-3.5 py-2 rounded-lg text-xs font-black uppercase border shrink-0 cursor-pointer transition-all ${
+                            eventState.equippedLegendaryAwp
+                              ? 'bg-gradient-to-r from-amber-400 to-yellow-300 border-white text-[#090d1e] shadow-[0_0_16px_rgba(251,191,36,0.45)]'
+                              : 'bg-slate-800 border-amber-400/50 text-amber-200 hover:bg-slate-700'
+                          }`}
+                        >
+                          {eventState.equippedLegendaryAwp ? 'Dipakai ✓' : 'Pakai Skin'}
+                        </button>
+                      </div>
+                    )}
+                    {selectedWeaponPreview === 'pistol' && (
+                      <div className="mt-4 rounded-xl border-2 border-emerald-400/80 bg-gradient-to-br from-[#071512] via-[#0d2a20] to-[#1a0f29] p-3.5 shadow-[0_0_24px_rgba(16,185,129,0.28)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 mb-1">
+                            <span className="px-2 py-0.5 rounded bg-gradient-to-r from-emerald-500 to-lime-400 text-[#052e16] text-[9px] font-black uppercase tracking-wider">
+                              ✦ Legendary
+                            </span>
+                            <span className="text-xs font-black uppercase bg-gradient-to-r from-emerald-300 via-lime-300 to-purple-300 bg-clip-text text-transparent">
+                              STINGER · Neon Venom
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-emerald-100/90 leading-snug">
+                            Pistol bio-cyber assassin karbon-giok dengan slide blowback, taring viper mengembang, tabung racun bergelembung, peredam laser &amp; efek ledakan racun emerald-ungu.
+                          </div>
+                        </div>
+                        <button
+                          onClick={() => {
+                            const next = toggleLegendaryPistolEquip();
+                            setEventState(next);
+                            if (next.equippedLegendaryPistol) setLobbyShowcaseWeapon('pistol');
+                          }}
+                          className={`px-3.5 py-2 rounded-lg text-xs font-black uppercase border shrink-0 cursor-pointer transition-all ${
+                            eventState.equippedLegendaryPistol
+                              ? 'bg-gradient-to-r from-emerald-500 via-lime-400 to-purple-500 border-white text-slate-950 shadow-[0_0_16px_rgba(132,204,22,0.5)]'
+                              : 'bg-slate-800 border-emerald-400/50 text-emerald-200 hover:bg-slate-700'
+                          }`}
+                        >
+                          {eventState.equippedLegendaryPistol ? 'Dipakai ✓' : 'Pakai Skin'}
+                        </button>
+                      </div>
+                    )}
+                    {selectedWeaponPreview === 'shotgun' && (
+                      <div className="mt-4 rounded-xl border-2 border-cyan-400/80 bg-gradient-to-br from-[#061826] via-[#0c2d48] to-[#15183b] p-3.5 shadow-[0_0_24px_rgba(56,189,248,0.28)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 mb-1">
+                            <span className="px-2 py-0.5 rounded bg-gradient-to-r from-sky-500 to-cyan-300 text-[#082f49] text-[9px] font-black uppercase tracking-wider">
+                              ✦ Legendary
+                            </span>
+                            <span className="text-xs font-black uppercase bg-gradient-to-r from-sky-300 via-cyan-200 to-indigo-300 bg-clip-text text-transparent">
+                              SCATTER-9 · Frostborne Leviathan
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-cyan-100/90 leading-snug">
+                            Shotgun kristal es platinum-biru abyssal dengan pompa cryo beranimasi, drum putar 8 peluru menyala, rahang es mengembang, ledakan badai salju &amp; pilar kristal kill.
+                          </div>
+                        </div>
+                        <button
+                          onClick={() => {
+                            const next = toggleLegendaryShotgunEquip();
+                            setEventState(next);
+                            if (next.equippedLegendaryShotgun) setLobbyShowcaseWeapon('shotgun');
+                          }}
+                          className={`px-3.5 py-2 rounded-lg text-xs font-black uppercase border shrink-0 cursor-pointer transition-all ${
+                            eventState.equippedLegendaryShotgun
+                              ? 'bg-gradient-to-r from-sky-500 via-cyan-300 to-indigo-400 border-white text-slate-950 shadow-[0_0_16px_rgba(56,189,248,0.5)]'
+                              : 'bg-slate-800 border-cyan-400/50 text-cyan-200 hover:bg-slate-700'
+                          }`}
+                        >
+                          {eventState.equippedLegendaryShotgun ? 'Dipakai ✓' : 'Pakai Skin'}
+                        </button>
+                      </div>
+                    )}
+                    {selectedWeaponPreview === 'rocket' && (
+                      <div className="mt-4 rounded-xl border-2 border-violet-500/80 bg-gradient-to-br from-[#0a071a] via-[#26114d] to-[#2e0c25] p-3.5 shadow-[0_0_24px_rgba(139,92,246,0.34)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 mb-1">
+                            <span className="px-2 py-0.5 rounded bg-gradient-to-r from-violet-600 to-rose-500 text-white text-[9px] font-black uppercase tracking-wider">
+                              ✦ Legendary
+                            </span>
+                            <span className="text-xs font-black uppercase bg-gradient-to-r from-violet-300 via-fuchsia-200 to-rose-300 bg-clip-text text-transparent">
+                              NOVA-X · Singularity Engine
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-violet-100/90 leading-snug">
+                            Peluncur roket lubang hitam kosmik dengan inti giroskop 3 cincin gravitasi, 4 sirip orbital berputar, roket supernova berekor plasma &amp; ledakan lubang hitam.
+                          </div>
+                        </div>
+                        <button
+                          onClick={() => {
+                            const next = toggleLegendaryRocketEquip();
+                            setEventState(next);
+                            if (next.equippedLegendaryRocket) setLobbyShowcaseWeapon('rocket');
+                          }}
+                          className={`px-3.5 py-2 rounded-lg text-xs font-black uppercase border shrink-0 cursor-pointer transition-all ${
+                            eventState.equippedLegendaryRocket
+                              ? 'bg-gradient-to-r from-violet-600 via-fuchsia-500 to-rose-500 border-white text-white shadow-[0_0_16px_rgba(244,63,94,0.5)]'
+                              : 'bg-slate-800 border-violet-400/50 text-violet-200 hover:bg-slate-700'
+                          }`}
+                        >
+                          {eventState.equippedLegendaryRocket ? 'Dipakai ✓' : 'Pakai Skin'}
+                        </button>
                       </div>
                     )}
                   </div>
@@ -857,6 +1289,30 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                   SETTINGS
                 </h2>
               </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              {onToggleMute && (
+                <button
+                  onClick={onToggleMute}
+                  className="px-3 h-10 rounded-xl bg-[#1e3a6d] hover:bg-[#2b5296] border-2 border-white/30 flex items-center gap-2 cursor-pointer text-xs font-black uppercase"
+                  title={isMuted ? 'Unmute Sound' : 'Mute Sound'}
+                >
+                  {isMuted ? (
+                    <VolumeX className="w-4 h-4 text-red-400" />
+                  ) : (
+                    <Volume2 className="w-4 h-4 text-white" />
+                  )}
+                  <span>{isMuted ? 'MUTED' : 'AUDIO ON'}</span>
+                </button>
+              )}
+              <button
+                onClick={toggleFullscreen}
+                className="w-10 h-10 rounded-xl bg-[#1e3a6d] hover:bg-[#2b5296] border-2 border-white/30 flex items-center justify-center cursor-pointer"
+                title="Fullscreen"
+              >
+                <Maximize2 className="w-5 h-5 text-white" />
+              </button>
             </div>
           </div>
 
@@ -1015,82 +1471,120 @@ export const MainMenu: React.FC<MainMenuProps> = ({
       )}
 
       {/* ========================================================= */}
-      {/* SCREEN 5: CONTROLS & MODE GUIDE                           */}
+      {/* SCREEN 5: ABOUT, CONTROLS & EVENT GUIDE                   */}
       {/* ========================================================= */}
       {screen === 'controls' && (
         <div className="relative z-10 w-full h-full flex flex-col p-4 sm:p-6 md:p-8 overflow-y-auto">
-          <div className="flex items-center gap-3 mb-4 max-w-3xl mx-auto w-full">
-            <button
-              onClick={() => setScreen('lobby')}
-              className="w-10 h-10 rounded-xl bg-[#1e3a6d] hover:bg-[#2b5296] border-2 border-white/30 flex items-center justify-center cursor-pointer"
-            >
-              <ChevronLeft className="w-6 h-6 text-white" strokeWidth={3} />
-            </button>
-            <div className="bg-[#1e3a6d] border-2 border-white/30 rounded-xl px-5 py-1.5 -skew-x-12">
-              <h2 className="skew-x-12 text-lg sm:text-xl font-black uppercase text-white">
-                CONTROLS &amp; MODES
-              </h2>
+          <div className="flex items-center justify-between gap-3 mb-4 max-w-3xl mx-auto w-full">
+            <div className="flex items-center gap-3">
+              <button
+                onClick={() => setScreen('lobby')}
+                className="w-10 h-10 rounded-xl bg-[#1e3a6d] hover:bg-[#2b5296] border-2 border-white/30 flex items-center justify-center cursor-pointer"
+              >
+                <ChevronLeft className="w-6 h-6 text-white" strokeWidth={3} />
+              </button>
+              <div className="bg-[#1e3a6d] border-2 border-white/30 rounded-xl px-5 py-1.5 -skew-x-12">
+                <h2 className="skew-x-12 text-lg sm:text-xl font-black uppercase text-white">
+                  ABOUT STRIKE ARENA
+                </h2>
+              </div>
             </div>
+
+            <button
+              onClick={() => setScreen('event')}
+              className="relative px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#ef4444] to-[#e11d48] border-2 border-amber-300 text-white font-black text-xs uppercase flex items-center gap-2 cursor-pointer"
+            >
+              <Gift className="w-4 h-4 text-[#fde047]" />
+              <span>COLOR CLASH</span>
+              {claimableEventCount > 0 && (
+                <span className="px-1.5 py-0.5 rounded bg-[#fde047] text-slate-950 text-[10px] font-black">
+                  {claimableEventCount}
+                </span>
+              )}
+            </button>
           </div>
 
-          <div className="bg-[#112446]/92 border-2 border-white/25 rounded-2xl p-5 sm:p-7 max-w-3xl mx-auto w-full backdrop-blur-md shadow-2xl grid grid-cols-1 md:grid-cols-2 gap-5 my-auto">
-            {(() => {
-              const kb = mergeCustomControls(settings.customControls).keyBindings;
-              return (
-                <div className="bg-black/35 border border-white/15 rounded-xl p-4 space-y-2 text-xs">
-                  <div className="flex items-center justify-between gap-2 mb-2">
-                    <div className="text-sm font-black uppercase text-[#fde047]">
-                      PC &amp; ANDROID CONTROLS
-                    </div>
-                    <button
-                      onClick={() => setShowControlEditor(true)}
-                      className="px-2.5 py-1 rounded-lg bg-[#facc15] hover:bg-[#fde047] text-slate-900 font-black text-[11px] flex items-center gap-1 cursor-pointer"
-                    >
-                      <Sliders className="w-3.5 h-3.5" />
-                      <span>Atur Sendiri</span>
-                    </button>
-                  </div>
-                  <div>
-                    <span className="font-black text-sky-300">
-                      {formatKeyCode(kb.forward)}
-                      {formatKeyCode(kb.left)}
-                      {formatKeyCode(kb.backward)}
-                      {formatKeyCode(kb.right)} / Joystick
-                    </span>{' '}
-                    — Gerak
-                  </div>
-                  <div><span className="font-black text-sky-300">Mouse / Layar Kanan</span> — Arahkan Bidikan</div>
-                  <div><span className="font-black text-sky-300">Klik Kiri / Fire</span> — Tembak (Auto-Aim aktif di Android)</div>
-                  <div><span className="font-black text-sky-300">Klik Kanan / ADS</span> — Bidik Dekat</div>
-                  <div><span className="font-black text-sky-300">{formatKeyCode(kb.jump)} / Jump</span> — Lompat</div>
-                  <div><span className="font-black text-sky-300">{formatKeyCode(kb.sprint)}</span> — Lari (Sprint)</div>
-                  <div><span className="font-black text-sky-300">{formatKeyCode(kb.crouch)} / Crouch</span> — Jongkok</div>
-                  <div><span className="font-black text-sky-300">{formatKeyCode(kb.reload)} / Reload</span> — Isi Peluru</div>
-                  <div>
-                    <span className="font-black text-sky-300">
-                      {formatKeyCode(kb.weapon1)}–{formatKeyCode(kb.weapon5)} / Swap
-                    </span>{' '}
-                    — Ganti Senjata
-                  </div>
+          <div className="bg-[#112446]/92 border-2 border-white/25 rounded-2xl p-5 sm:p-7 max-w-3xl mx-auto w-full backdrop-blur-md shadow-2xl space-y-4 my-auto">
+            <div className="bg-gradient-to-r from-[#1a3a7a] to-[#0f2452] border border-sky-400/35 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <div className="text-sm font-black uppercase text-[#fde047]">
+                  STRIKE ARENA · 3D LOW-POLY FPS
                 </div>
-              );
-            })()}
+                <p className="text-xs text-slate-200 mt-0.5 leading-relaxed">
+                  Arena FPS cepat 60 FPS dengan grafis low-poly cerah, koleksi skin karakter &amp; senjata Legendary, kontrol Android/PC kustom, dan 5 mode pertempuran seru.
+                </p>
+              </div>
+              <button
+                onClick={() => openShop('skins')}
+                className="px-4 py-2 rounded-xl bg-gradient-to-b from-[#1d8cff] to-[#0a60dc] border border-[#7cc4ff] text-white font-black text-xs uppercase shrink-0 cursor-pointer flex items-center gap-1.5"
+              >
+                <ShoppingCart className="w-4 h-4" />
+                <span>BUKA SHOP</span>
+              </button>
+            </div>
 
-            <div className="bg-black/35 border border-white/15 rounded-xl p-4 space-y-2.5 text-xs">
-              <div className="text-sm font-black uppercase text-[#fde047] mb-1">
-                4 GAME MODES
-              </div>
-              <div>
-                <span className="font-black text-white">DEATHMATCH:</span> Free-for-all individu, kill terbanyak menang.
-              </div>
-              <div>
-                <span className="font-black text-red-400">TDM:</span> Tim Merah vs Tim Biru menuju 25 eliminasi.
-              </div>
-              <div>
-                <span className="font-black text-blue-300">CAPTURE THE FLAG:</span> Rebut bendera lawan dan bawa pulang ke markas!
-              </div>
-              <div>
-                <span className="font-black text-amber-300">SECTOR DOMINATION:</span> Invaders kuasai Sector A/B 30 detik, Defenders bertahan!
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {(() => {
+                const kb = mergeCustomControls(settings.customControls).keyBindings;
+                return (
+                  <div className="bg-black/35 border border-white/15 rounded-xl p-4 space-y-2 text-xs">
+                    <div className="flex items-center justify-between gap-2 mb-2">
+                      <div className="text-sm font-black uppercase text-[#fde047]">
+                        PC &amp; ANDROID CONTROLS
+                      </div>
+                      <button
+                        onClick={() => setShowControlEditor(true)}
+                        className="px-2.5 py-1 rounded-lg bg-[#facc15] hover:bg-[#fde047] text-slate-900 font-black text-[11px] flex items-center gap-1 cursor-pointer"
+                      >
+                        <Sliders className="w-3.5 h-3.5" />
+                        <span>Atur Sendiri</span>
+                      </button>
+                    </div>
+                    <div>
+                      <span className="font-black text-sky-300">
+                        {formatKeyCode(kb.forward)}
+                        {formatKeyCode(kb.left)}
+                        {formatKeyCode(kb.backward)}
+                        {formatKeyCode(kb.right)} / Joystick
+                      </span>{' '}
+                      — Gerak
+                    </div>
+                    <div><span className="font-black text-sky-300">Mouse / Layar Kanan</span> — Arahkan Bidikan</div>
+                    <div><span className="font-black text-sky-300">Klik Kiri / Fire</span> — Tembak (Auto-Aim aktif di Android)</div>
+                    <div><span className="font-black text-sky-300">Klik Kanan / ADS</span> — Bidik Dekat</div>
+                    <div><span className="font-black text-sky-300">{formatKeyCode(kb.jump)} / Jump</span> — Lompat</div>
+                    <div><span className="font-black text-sky-300">{formatKeyCode(kb.sprint)}</span> — Lari (Sprint)</div>
+                    <div><span className="font-black text-sky-300">{formatKeyCode(kb.crouch)} / Crouch</span> — Jongkok</div>
+                    <div><span className="font-black text-sky-300">{formatKeyCode(kb.reload)} / Reload</span> — Isi Peluru</div>
+                    <div>
+                      <span className="font-black text-sky-300">
+                        {formatKeyCode(kb.weapon1)}–{formatKeyCode(kb.weapon5)} / Swap
+                      </span>{' '}
+                      — Ganti Senjata
+                    </div>
+                  </div>
+                );
+              })()}
+
+              <div className="bg-black/35 border border-white/15 rounded-xl p-4 space-y-2.5 text-xs">
+                <div className="text-sm font-black uppercase text-[#fde047] mb-1">
+                  5 GAME MODES
+                </div>
+                <div>
+                  <span className="font-black text-white">DEATHMATCH:</span> Free-for-all individu, kill terbanyak menang.
+                </div>
+                <div>
+                  <span className="font-black text-red-400">TDM:</span> Tim Merah vs Tim Biru menuju eliminasi terbanyak.
+                </div>
+                <div>
+                  <span className="font-black text-blue-300">CAPTURE THE FLAG:</span> Rebut bendera lawan dan bawa pulang ke markas!
+                </div>
+                <div>
+                  <span className="font-black text-amber-300">SECTOR DOMINATION:</span> Invaders kuasai Sector A/B 30 detik, Defenders bertahan!
+                </div>
+                <div>
+                  <span className="font-black text-emerald-300">SNIPER ROOFTOPS:</span> Duel sniper jarak jauh antar gedung 10 tingkat!
+                </div>
               </div>
             </div>
           </div>

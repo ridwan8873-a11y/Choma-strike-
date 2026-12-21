@@ -9,6 +9,11 @@ export interface BoundingBox3D {
 export class PhysicsEngine {
   private blocks: MapBlock[] = [];
   private colliders: { box: THREE.Box3; block: MapBlock }[] = [];
+  private floorClampY: number = 0;
+
+  public setFloorClampY(y: number): void {
+    this.floorClampY = y;
+  }
 
   public setMapBlocks(blocks: MapBlock[]): void {
     this.blocks = blocks.filter((b) => !b.noCollision);
@@ -189,9 +194,9 @@ export class PhysicsEngine {
       }
     }
 
-    // Hard ground safety net
-    if (newPos.y < 0) {
-      newPos.y = 0;
+    // Hard ground safety net (configurable so chasm maps can allow falling below y=0)
+    if (newPos.y < this.floorClampY) {
+      newPos.y = this.floorClampY;
       newVel.y = 0;
       isGrounded = true;
     }
@@ -220,6 +225,7 @@ export class PhysicsEngine {
     let closestDist = dist;
 
     for (const c of this.colliders) {
+      if (c.block.bulletPassable) continue;
       if (c.box.containsPoint(from)) {
         return from.clone();
       }
@@ -247,6 +253,7 @@ export class PhysicsEngine {
     const ray = new THREE.Ray(origin, delta.divideScalar(maxDist));
 
     for (const c of this.colliders) {
+      if (c.block.bulletPassable) continue;
       const intersection = ray.intersectBox(c.box, new THREE.Vector3());
       if (intersection && origin.distanceTo(intersection) < maxDist - 0.2) {
         return false;

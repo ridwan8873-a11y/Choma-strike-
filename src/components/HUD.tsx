@@ -64,6 +64,8 @@ interface HUDProps {
   autoAimLocked?: boolean;
   minimapSnapshot?: MinimapSnapshot | null;
   isCrouching?: boolean;
+  isAds?: boolean;
+  hasLegendaryAwp?: boolean;
   onNextRound?: () => void;
   onMainMenu?: () => void;
 }
@@ -100,13 +102,18 @@ export const HUD: React.FC<HUDProps> = ({
   autoAimLocked = false,
   minimapSnapshot = null,
   isCrouching = false,
+  isAds = false,
+  hasLegendaryAwp = false,
   onNextRound,
   onMainMenu,
 }) => {
   const currentWeaponCfg = WEAPON_CONFIGS[activeWeapon];
   const playerColorDef = CHARACTER_COLORS[playerColor];
 
-  const weaponSlots: WeaponType[] = ['rifle', 'pistol', 'shotgun', 'sniper', 'rocket'];
+  const weaponSlots: WeaponType[] =
+    gameMode === 'sniper_duel'
+      ? ['sniper']
+      : ['rifle', 'pistol', 'shotgun', 'sniper', 'rocket'];
   const healthPercent = Math.max(0, Math.min(100, (health / maxHealth) * 100));
   const reloadPct = Math.round(Math.max(0, Math.min(1, reloadProgress)) * 100);
   const isSectorMode = gameMode === 'sector_domination' && sectorState !== null;
@@ -354,6 +361,18 @@ export const HUD: React.FC<HUDProps> = ({
               </span>
               <span className="text-[10px] sm:text-xs font-mono font-black text-blue-400">BLUE</span>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* 1b-ii-b. Sniper Duel Top-Center Mode Badge */}
+      {gameMode === 'sniper_duel' && (
+        <div className="absolute top-2.5 left-1/2 -translate-x-1/2 z-25 pointer-events-none">
+          <div className="bg-black/75 border border-emerald-400/40 rounded-xl px-3.5 py-1 flex items-center gap-2 shadow-xl backdrop-blur-sm">
+            <CrosshairIcon className="w-3.5 h-3.5 text-emerald-400" />
+            <span className="text-[10px] sm:text-xs font-mono font-black text-emerald-300 uppercase tracking-wider">
+              SNIPER ROOFTOPS · SNIPER ONLY
+            </span>
           </div>
         </div>
       )}
@@ -691,7 +710,209 @@ export const HUD: React.FC<HUDProps> = ({
         </div>
       </div>
 
-      {/* 5. Center: Minimalist Crosshair & Reload Animation (when alive) */}
+      {/* 5A. Tactical Sniper Scope Overlay when Aiming Down Sights with Sniper */}
+      {!isDead && isAds && activeWeapon === 'sniper' && hasLegendaryAwp && (
+        <div className="fixed inset-0 pointer-events-none z-20 flex items-center justify-center overflow-hidden">
+          {/* Royal Obsidian-Indigo Vignette Outer Mask */}
+          <div
+            className="absolute inset-0"
+            style={{
+              background:
+                'radial-gradient(circle min(44vw, 44vh) at center, rgba(0,245,255,0.03) 0%, transparent 72%, rgba(251,191,36,0.12) 89%, rgba(8,10,24,0.92) 95%, #03050d 100%)',
+            }}
+          />
+
+          {/* Main Sovereign Lens Frame */}
+          <div className="relative w-[min(90vw,90vh)] h-[min(90vw,90vh)] rounded-full flex items-center justify-center">
+            {/* Outer Imperial Gold Rim */}
+            <div className="absolute inset-0 rounded-full border-[3px] border-amber-400/85 shadow-[0_0_45px_rgba(251,191,36,0.45),inset_0_0_32px_rgba(0,245,255,0.22)]" />
+
+            {/* Counter-Rotating Sacred Geometry Outer Ring (SVG) */}
+            <svg
+              className="absolute inset-1 w-[calc(100%-8px)] h-[calc(100%-8px)] animate-[spin_26s_linear_infinite]"
+              viewBox="0 0 400 400"
+            >
+              <circle
+                cx="200"
+                cy="200"
+                r="192"
+                fill="none"
+                stroke="#fbbf24"
+                strokeWidth="1.4"
+                strokeDasharray="18 10 4 10"
+                opacity="0.72"
+              />
+              {[0, 45, 90, 135, 180, 225, 270, 315].map((deg) => (
+                <polygon
+                  key={`sg_${deg}`}
+                  points="200,2 205,12 200,22 195,12"
+                  fill={deg % 90 === 0 ? '#fbbf24' : '#00f5ff'}
+                  transform={`rotate(${deg} 200 200)`}
+                  opacity="0.9"
+                />
+              ))}
+            </svg>
+
+            {/* Inner Reverse-Spinning Astral Cyan Compass Ring */}
+            <svg
+              className="absolute inset-7 w-[calc(100%-56px)] h-[calc(100%-56px)] animate-[spin_18s_linear_infinite_reverse]"
+              viewBox="0 0 360 360"
+            >
+              <circle
+                cx="180"
+                cy="180"
+                r="168"
+                fill="none"
+                stroke="#00f5ff"
+                strokeWidth="1.2"
+                strokeDasharray="2 14 28 14"
+                opacity="0.65"
+              />
+              <circle
+                cx="180"
+                cy="180"
+                r="152"
+                fill="none"
+                stroke="#e879f9"
+                strokeWidth="0.9"
+                strokeDasharray="6 24"
+                opacity="0.55"
+              />
+            </svg>
+
+            {/* Precision Corner Wing Brackets */}
+            <div className="absolute w-[64%] h-[64%] rounded-full border border-cyan-300/20" />
+            <div className="absolute w-[22%] h-[22%] rotate-45 border border-amber-300/45 shadow-[0_0_16px_rgba(251,191,36,0.3)]" />
+
+            {/* Iridescent Gold-Cyan Crosshair Lines */}
+            <div
+              className="absolute w-full h-[1.5px]"
+              style={{
+                background:
+                  'linear-gradient(90deg, rgba(251,191,36,0.95) 0%, rgba(0,245,255,0.8) 38%, transparent 47%, transparent 53%, rgba(0,245,255,0.8) 62%, rgba(251,191,36,0.95) 100%)',
+              }}
+            />
+            <div
+              className="absolute h-full w-[1.5px]"
+              style={{
+                background:
+                  'linear-gradient(180deg, rgba(251,191,36,0.95) 0%, rgba(0,245,255,0.8) 38%, transparent 47%, transparent 53%, rgba(0,245,255,0.8) 62%, rgba(251,191,36,0.95) 100%)',
+              }}
+            />
+
+            {/* Thick Royal Side Stadia Bars */}
+            <div className="absolute left-3 w-[18%] h-[4px] bg-gradient-to-r from-amber-400 via-yellow-200 to-cyan-300 rounded-r-full shadow-[0_0_10px_#fbbf24]" />
+            <div className="absolute right-3 w-[18%] h-[4px] bg-gradient-to-l from-amber-400 via-yellow-200 to-cyan-300 rounded-l-full shadow-[0_0_10px_#fbbf24]" />
+            <div className="absolute bottom-3 h-[16%] w-[4px] bg-gradient-to-t from-amber-400 via-fuchsia-400 to-cyan-300 rounded-t-full shadow-[0_0_10px_#00f5ff]" />
+
+            {/* Precision Horizontal Diamond Mil-Dots */}
+            {[-130, -90, -50, 50, 90, 130].map((x) => (
+              <div
+                key={`lmh_${x}`}
+                className="absolute w-2 h-2 rotate-45 border border-amber-300 bg-cyan-300/80 shadow-[0_0_6px_#00f5ff]"
+                style={{ transform: `translateX(${x}px) rotate(45deg)` }}
+              />
+            ))}
+
+            {/* Precision Vertical Rangefinder Ticks (bullet drop marks) */}
+            {[45, 90, 135, 180].map((y) => (
+              <div
+                key={`lmv_${y}`}
+                className="absolute h-[1.5px] w-7 bg-gradient-to-r from-amber-300 via-cyan-300 to-amber-300 flex items-center justify-end"
+                style={{ transform: `translateY(${y}px)` }}
+              >
+                <span className="text-[9px] font-mono font-black text-amber-200 mr-8 select-none drop-shadow-[0_0_4px_#000]">
+                  {y / 45}00M
+                </span>
+              </div>
+            ))}
+
+            {/* Center Hollow Diamond + Micro Cyan-Gold Core Dot */}
+            <div className="relative flex items-center justify-center z-10">
+              <div className="w-4 h-4 rotate-45 border-[1.5px] border-amber-300 shadow-[0_0_10px_#fbbf24]" />
+              <div className="absolute w-1.5 h-1.5 rounded-full bg-cyan-300 shadow-[0_0_10px_#00f5ff]" />
+            </div>
+
+            {/* Luxury Sovereign Crest Header */}
+            <div className="absolute top-6 left-1/2 -translate-x-1/2 flex items-center gap-2 px-4 py-1 rounded-full bg-[#090d1e]/90 border border-amber-400/75 shadow-[0_0_20px_rgba(251,191,36,0.35)] text-[10px] sm:text-[11px] font-mono font-black tracking-[0.22em] uppercase">
+              <span className="text-amber-300">✦</span>
+              <span className="bg-gradient-to-r from-amber-300 via-cyan-200 to-fuchsia-300 bg-clip-text text-transparent">
+                CELESTIAL SOVEREIGN · 8X
+              </span>
+              <span className="text-amber-300">✦</span>
+            </div>
+
+            {/* Sovereign Status Telemetry Footer */}
+            <div className="absolute bottom-7 left-1/2 -translate-x-1/2 flex items-center gap-3 px-4 py-1 rounded-full bg-[#090d1e]/90 border border-cyan-300/45 text-[9px] sm:text-[10px] font-mono font-bold uppercase tracking-widest">
+              <span className="text-amber-300">CORE: PRISM-XII</span>
+              <span className="text-white/30">|</span>
+              <span className="text-cyan-300">{isReloading ? 'RECHARGING' : 'OVERDRIVE READY'}</span>
+              <span className="text-white/30">|</span>
+              <span className="text-fuchsia-300">.50 AETHER</span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {!isDead && isAds && activeWeapon === 'sniper' && !hasLegendaryAwp && (
+        <div className="fixed inset-0 pointer-events-none z-20 flex items-center justify-center overflow-hidden">
+          {/* Black Vignette & Lens Outer Mask */}
+          <div
+            className="absolute inset-0"
+            style={{
+              background: 'radial-gradient(circle min(44vw, 44vh) at center, transparent 0%, transparent 92%, rgba(0,0,0,0.88) 96%, #030712 100%)',
+            }}
+          />
+
+          {/* Scope Reticle Outer Ring */}
+          <div className="relative w-[min(88vw,88vh)] h-[min(88vw,88vh)] rounded-full border-2 border-emerald-400/50 shadow-[0_0_30px_rgba(16,185,129,0.35)] flex items-center justify-center">
+            {/* Inner Precision Ticks Ring */}
+            <div className="absolute inset-4 rounded-full border border-emerald-500/25 border-dashed" />
+
+            {/* Horizontal & Vertical Crosshair Lines */}
+            <div className="absolute w-full h-[1.5px] bg-emerald-400/70" />
+            <div className="absolute h-full w-[1.5px] bg-emerald-400/70" />
+
+            {/* Precision Mil-dots along horizontal line */}
+            {[-120, -80, -40, 40, 80, 120].map((x) => (
+              <div
+                key={`mh_${x}`}
+                className="absolute w-[1px] h-3 bg-emerald-300"
+                style={{ transform: `translateX(${x}px)` }}
+              />
+            ))}
+
+            {/* Precision Mil-dots along vertical line (bullet drop compensation) */}
+            {[40, 80, 120, 160].map((y) => (
+              <div
+                key={`mv_${y}`}
+                className="absolute h-[1px] w-4 bg-emerald-300 flex items-center justify-end"
+                style={{ transform: `translateY(${y}px)` }}
+              >
+                <span className="text-[9px] font-mono font-bold text-emerald-400/90 mr-5 select-none">
+                  {y / 40}00m
+                </span>
+              </div>
+            ))}
+
+            {/* Red Center Aiming Dot */}
+            <div className="w-1.5 h-1.5 rounded-full bg-red-500 shadow-[0_0_8px_#ef4444] z-10" />
+
+            {/* Tactical Scope Telemetry Readouts */}
+            <div className="absolute top-6 left-1/2 -translate-x-1/2 flex items-center gap-2 px-3 py-1 rounded-full bg-black/60 border border-emerald-400/30 text-[10px] font-mono font-black text-emerald-300 uppercase tracking-widest">
+              <span>APEX VECTOR · 8X SCOPE</span>
+            </div>
+
+            <div className="absolute bottom-6 left-1/2 -translate-x-1/2 flex items-center gap-4 text-[10px] font-mono font-bold text-emerald-400/80 uppercase">
+              <span>ELEV: +0.0</span>
+              <span>WIND: 0.0 M/S</span>
+              <span>CAL: 12.7MM</span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 5B. Center: Minimalist Crosshair & Reload Animation (when alive) */}
       {!isDead && (
         <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
           <div className="relative w-16 h-16 flex items-center justify-center">
@@ -732,18 +953,22 @@ export const HUD: React.FC<HUDProps> = ({
               </>
             )}
 
-            {/* Crosshair Dots & Lines */}
-            <div
-              className={`w-1.5 h-1.5 rounded-full transition-colors ${
-                autoAimLocked
-                  ? 'bg-amber-400 shadow-[0_0_10px_rgba(250,204,21,0.95)]'
-                  : 'bg-white/90 shadow-[0_0_8px_rgba(255,255,255,0.8)]'
-              }`}
-            />
-            <div className={`absolute w-3.5 h-[2px] -left-4 ${autoAimLocked ? 'bg-amber-400' : 'bg-white/70'}`} />
-            <div className={`absolute w-3.5 h-[2px] -right-4 ${autoAimLocked ? 'bg-amber-400' : 'bg-white/70'}`} />
-            <div className={`absolute h-3.5 w-[2px] -top-4 ${autoAimLocked ? 'bg-amber-400' : 'bg-white/70'}`} />
-            <div className={`absolute h-3.5 w-[2px] -bottom-4 ${autoAimLocked ? 'bg-amber-400' : 'bg-white/70'}`} />
+            {/* Crosshair Dots & Lines (hidden if zoomed into sniper scope) */}
+            {!(isAds && activeWeapon === 'sniper') && (
+              <>
+                <div
+                  className={`w-1.5 h-1.5 rounded-full transition-colors ${
+                    autoAimLocked
+                      ? 'bg-amber-400 shadow-[0_0_10px_rgba(250,204,21,0.95)]'
+                      : 'bg-white/90 shadow-[0_0_8px_rgba(255,255,255,0.8)]'
+                  }`}
+                />
+                <div className={`absolute w-3.5 h-[2px] -left-4 ${autoAimLocked ? 'bg-amber-400' : 'bg-white/70'}`} />
+                <div className={`absolute w-3.5 h-[2px] -right-4 ${autoAimLocked ? 'bg-amber-400' : 'bg-white/70'}`} />
+                <div className={`absolute h-3.5 w-[2px] -top-4 ${autoAimLocked ? 'bg-amber-400' : 'bg-white/70'}`} />
+                <div className={`absolute h-3.5 w-[2px] -bottom-4 ${autoAimLocked ? 'bg-amber-400' : 'bg-white/70'}`} />
+              </>
+            )}
 
             {/* Mobile Auto-Aim Lock Corner Brackets */}
             {autoAimLocked && isMobile && (

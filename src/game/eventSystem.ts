@@ -1,3 +1,5 @@
+import { CharacterSkinId } from '../types/game';
+
 export interface EventMissionDef {
   id: string;
   tab: 'event' | 'daily';
@@ -38,6 +40,20 @@ export interface EventState {
   equippedColorKing: boolean;
   unlockedPrismSkin: boolean;
   equippedPrismSkin: boolean;
+  unlockedLegendaryAwp: boolean;
+  equippedLegendaryAwp: boolean;
+  unlockedLegendaryRifle: boolean;
+  equippedLegendaryRifle: boolean;
+  unlockedLegendaryPistol: boolean;
+  equippedLegendaryPistol: boolean;
+  unlockedLegendaryShotgun: boolean;
+  equippedLegendaryShotgun: boolean;
+  unlockedLegendaryRocket: boolean;
+  equippedLegendaryRocket: boolean;
+  ownedShopItems: string[];
+  equippedCharacterSkin: CharacterSkinId;
+  equippedShopWeaponId: string;
+  seenShopItems: string[];
 }
 
 export const EVENT_DURATION_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
@@ -185,6 +201,20 @@ function createInitialState(): EventState {
     equippedColorKing: false,
     unlockedPrismSkin: false,
     equippedPrismSkin: false,
+    unlockedLegendaryAwp: true,
+    equippedLegendaryAwp: true,
+    unlockedLegendaryRifle: true,
+    equippedLegendaryRifle: true,
+    unlockedLegendaryPistol: true,
+    equippedLegendaryPistol: true,
+    unlockedLegendaryShotgun: true,
+    equippedLegendaryShotgun: true,
+    unlockedLegendaryRocket: true,
+    equippedLegendaryRocket: true,
+    ownedShopItems: ['skin_default', 'wep_pulse4_default'],
+    equippedCharacterSkin: 'default',
+    equippedShopWeaponId: 'wep_pulse4_default',
+    seenShopItems: ['skin_default', 'wep_pulse4_default'],
   };
 }
 
@@ -277,9 +307,11 @@ export function recordMatchEventProgress(payload: {
   const elimInc = Math.max(0, payload.eliminations ?? 0);
   const hsInc = Math.max(0, payload.headshots ?? 0);
   const winInc = payload.won ? 1 : 0;
+  const matchCoinBonus = matchesInc > 0 ? matchesInc * (payload.won ? 35 : 15) : 0;
 
   const next: EventState = {
     ...current,
+    coins: current.coins + matchCoinBonus,
     matchesPlayed: current.matchesPlayed + matchesInc,
     eliminations: current.eliminations + elimInc,
     wins: current.wins + winInc,
@@ -363,6 +395,61 @@ export function togglePrismSkinEquip(): EventState {
   const next: EventState = {
     ...current,
     equippedPrismSkin: !current.equippedPrismSkin,
+  };
+  saveEventState(next);
+  return next;
+}
+
+export function toggleLegendaryAwpEquip(): EventState {
+  const current = loadEventState();
+  if (!current.unlockedLegendaryAwp) return current;
+  const next: EventState = {
+    ...current,
+    equippedLegendaryAwp: !current.equippedLegendaryAwp,
+  };
+  saveEventState(next);
+  return next;
+}
+
+export function toggleLegendaryRifleEquip(): EventState {
+  const current = loadEventState();
+  if (!current.unlockedLegendaryRifle) return current;
+  const next: EventState = {
+    ...current,
+    equippedLegendaryRifle: !current.equippedLegendaryRifle,
+  };
+  saveEventState(next);
+  return next;
+}
+
+export function toggleLegendaryPistolEquip(): EventState {
+  const current = loadEventState();
+  if (!current.unlockedLegendaryPistol) return current;
+  const next: EventState = {
+    ...current,
+    equippedLegendaryPistol: !current.equippedLegendaryPistol,
+  };
+  saveEventState(next);
+  return next;
+}
+
+export function toggleLegendaryShotgunEquip(): EventState {
+  const current = loadEventState();
+  if (!current.unlockedLegendaryShotgun) return current;
+  const next: EventState = {
+    ...current,
+    equippedLegendaryShotgun: !current.equippedLegendaryShotgun,
+  };
+  saveEventState(next);
+  return next;
+}
+
+export function toggleLegendaryRocketEquip(): EventState {
+  const current = loadEventState();
+  if (!current.unlockedLegendaryRocket) return current;
+  const next: EventState = {
+    ...current,
+    equippedLegendaryRocket: !current.equippedLegendaryRocket,
   };
   saveEventState(next);
   return next;

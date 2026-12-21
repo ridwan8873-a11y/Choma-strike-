@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { soundEngine } from '../audio/SoundEngine';
 import {
   CharacterColor,
@@ -25,7 +26,16 @@ import { loadEventState } from './eventSystem';
 import { MAPS } from './maps';
 import { PhysicsEngine } from './physics';
 import { SectorDominationManager } from './sectorDomination';
-import { createWeaponModel, WEAPON_CONFIGS } from './weapons';
+import { ExplosiveCar, ExplosiveVehicleManager } from './vehicles';
+import {
+  createWeaponModel,
+  updateLegendaryAwpAnimation,
+  updateLegendaryPistolAnimation,
+  updateLegendaryRifleAnimation,
+  updateLegendaryRocketAnimation,
+  updateLegendaryShotgunAnimation,
+  WEAPON_CONFIGS,
+} from './weapons';
 
 export interface GameEngineCallbacks {
   onStatsUpdate: (stats: PlayerStats) => void;
@@ -49,6 +59,7 @@ export interface GameEngineCallbacks {
   onAutoAimLock?: (locked: boolean) => void;
   onMinimapUpdate?: (snapshot: MinimapSnapshot) => void;
   onCrouchChange?: (crouching: boolean) => void;
+  onAdsChange?: (isAds: boolean) => void;
 }
 
 function createEmptyStats(): PlayerStats {
@@ -84,6 +95,7 @@ export class GameEngine {
   private botManager: BotManager;
   private sectorManager: SectorDominationManager | null = null;
   private ctfManager: CaptureTheFlagManager | null = null;
+  private vehicleManager: ExplosiveVehicleManager | null = null;
   private decorativeMeshes: THREE.Mesh[] = [];
 
   // Game Configuration
@@ -96,6 +108,7 @@ export class GameEngine {
   private teamTargetKills: number = 25;
   private teamHudTimer: number = 0;
   private lastAutoAimLocked: boolean = false;
+  private abyssFloorY: number = 0;
   private settings: GameSettings;
 
   // Player State
@@ -142,6 +155,26 @@ export class GameEngine {
   private mouseDeltaY: number = 0;
   private currentStrafeFactor: number = 0;
   private weaponBobTime: number = 0;
+  private hasLegendaryAwp: boolean = false;
+  private hasLegendaryRifle: boolean = false;
+  private hasLegendaryPistol: boolean = false;
+  private hasLegendaryShotgun: boolean = false;
+  private hasLegendaryRocket: boolean = false;
+  private rifleHeat: number = 0;
+  private pistolVenom: number = 0;
+  private pistolSlideKick: number = 0;
+  private shotgunFrost: number = 0;
+  private shotgunPumpPulse: number = 0;
+  private rocketCharge: number = 0;
+  private rocketFirePulse: number = 0;
+  private legendaryOverdrive: number = 0;
+  private legendaryElapsed: number = 0;
+  private envTexture: THREE.Texture | null = null;
+  private muzzleLight: THREE.PointLight | null = null;
+  private muzzleLightTimer: number = 0;
+  private legendaryAuraLight: THREE.PointLight | null = null;
+  private blastShakeTimer: number = 0;
+  private playerLaunchTimer: number = 0;
 
   // Elimination Ragdolls
   private activeRagdolls: RagdollPart[] = [];
@@ -232,10 +265,11 @@ export class GameEngine {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxPixelRatio));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.toneMappingExposure = 0.96;
 
-    // Attach to mount container
+    // Attach to mount container with crisp saturated arcade contrast
     container.innerHTML = '';
+    this.renderer.domElement.style.filter = 'contrast(1.06) saturate(1.12)';
     container.appendChild(this.renderer.domElement);
 
     this.clock = new THREE.Clock();
@@ -251,25 +285,53 @@ export class GameEngine {
   }
 
   /**
-   * Initializes lighting and builds the colorful geometric 3D map
+   * Initializes vibrant, high-contrast lighting and builds the colorful geometric 3D map
    */
   private initScene(): void {
     const map = MAPS[this.currentMapId] || MAPS.prism;
 
     this.scene.background = new THREE.Color(map.skyColor);
-    // Subtle horizon fog matching sky color for smooth infinite distance
-    this.scene.fog = new THREE.Fog(map.skyColor, 60, 220);
+    // Push horizon fog back so the active arena is crisp, vivid, and never hazy or gloomy
+    this.scene.fog = new THREE.Fog(map.skyColor, 95, 340);
 
-    // Clean, crisp lighting (Hemisphere light for vibrant flat contrast, Directional light for clean shadows)
-    const hemiLight = new THREE.HemisphereLight(map.skyColor, map.groundColor, 0.9);
+    // 1. Ambient Light - restrained so shadows stay rich and geometric facets pop
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.28);
+    this.scene.add(ambientLight);
+
+    // 2. Hemisphere Light - sky tone above + deeper ground bounce for strong color contrast
+    const hemiLight = new THREE.HemisphereLight(map.skyColor, 0x1e293b, 0.48);
     this.scene.add(hemiLight);
 
-    const dirLight = new THREE.DirectionalLight(map.sunColor, 1.1);
-    dirLight.position.set(30, 60, 25);
+    // 3. Sun Key Light - warm crisp sunlight creating vibrant highlights
+    const dirLight = new THREE.DirectionalLight(map.sunColor, 1.15);
+    dirLight.position.set(35, 65, 30);
     this.scene.add(dirLight);
 
+    // 4. Fill Rim Light - subtle opposite sky-blue rim light for silhouette separation
+    const fillLight = new THREE.DirectionalLight(0x38bdf8, 0.35);
+    fillLight.position.set(-35, 45, -30);
+    this.scene.add(fillLight);
+
+    // 5. Studio Environment Map so PBR metallic skins (brushed gold / obsidian Legendary AWP) gleam cleanly
+    try {
+      const pmrem = new THREE.PMREMGenerator(this.renderer);
+      const roomEnv = new RoomEnvironment();
+      this.envTexture = pmrem.fromScene(roomEnv, 0.04).texture;
+      this.scene.environment = this.envTexture;
+      this.scene.environmentIntensity = 0.55;
+      roomEnv.dispose();
+      pmrem.dispose();
+    } catch {
+      // Fallback gracefully if PMREM fails
+    }
+
     // Build procedural 3D map blocks with clean solid colors
-    this.physics.setMapBlocks(map.blocks);
+    this.vehicleManager = new ExplosiveVehicleManager(this.scene);
+    this.vehicleManager.spawnCarsForMap(this.currentMapId);
+
+    this.abyssFloorY = map.abyssFloorY ?? 0;
+    this.physics.setFloorClampY(this.abyssFloorY);
+    this.physics.setMapBlocks([...map.blocks, ...this.vehicleManager.getColliderBlocks()]);
     this.botManager.setWaypoints(map.spawnPoints);
     this.mapMeshes = [];
     this.decorativeMeshes = [];
@@ -286,14 +348,14 @@ export class GameEngine {
 
       const mesh = new THREE.Mesh(geo, mat);
       mesh.position.set(b.position[0], b.position[1], b.position[2]);
-      mesh.receiveShadow = !b.noCollision;
-      mesh.castShadow = !b.noCollision;
+      mesh.receiveShadow = !b.noCollision && !b.bulletPassable;
+      mesh.castShadow = !b.noCollision && !b.bulletPassable;
       mesh.name = b.name || 'Block';
       mesh.userData = { isJumpPad: b.isJumpPad };
 
       this.scene.add(mesh);
-      // [Bug #5] Hanya blok solid yang masuk ke raycast tembakan (kaca/air ditembus peluru)
-      if (b.noCollision) {
+      // [Bug #5] Hanya blok solid yang masuk ke raycast tembakan (kaca/air/penghalang kaca ditembus peluru)
+      if (b.noCollision || b.bulletPassable) {
         this.decorativeMeshes.push(mesh);
       } else {
         this.mapMeshes.push(mesh);
@@ -319,15 +381,33 @@ export class GameEngine {
    * Builds first-person weapon viewmodel attached directly to camera
    */
   private initWeaponRig(): void {
+    if (this.gameMode === 'sniper_duel') {
+      this.activeWeapon = 'sniper';
+    }
+
     this.weaponRig = new THREE.Group();
     this.camera.add(this.weaponRig);
     this.scene.add(this.camera);
 
     // Build each geometric weapon
-    const prismEquipped = loadEventState().equippedPrismSkin;
+    const evState = loadEventState();
+    const prismEquipped = evState.equippedPrismSkin;
+    this.hasLegendaryAwp = evState.equippedLegendaryAwp;
+    this.hasLegendaryRifle = evState.equippedLegendaryRifle;
+    this.hasLegendaryPistol = evState.equippedLegendaryPistol;
+    this.hasLegendaryShotgun = evState.equippedLegendaryShotgun;
+    this.hasLegendaryRocket = evState.equippedLegendaryRocket;
     const weaponTypes: WeaponType[] = ['pistol', 'rifle', 'shotgun', 'sniper', 'rocket'];
     weaponTypes.forEach((type) => {
-      const model = createWeaponModel(type, type === 'rifle' && prismEquipped);
+      const model = createWeaponModel(
+        type,
+        type === 'rifle' && prismEquipped && !this.hasLegendaryRifle,
+        type === 'sniper' && this.hasLegendaryAwp,
+        type === 'rifle' && this.hasLegendaryRifle,
+        type === 'pistol' && this.hasLegendaryPistol,
+        type === 'shotgun' && this.hasLegendaryShotgun,
+        type === 'rocket' && this.hasLegendaryRocket
+      );
       model.visible = type === this.activeWeapon;
       this.weaponModels[type] = model;
       this.weaponRig.add(model);
@@ -335,19 +415,90 @@ export class GameEngine {
 
     // Default hipfire position
     this.weaponRig.position.set(0.24, -0.22, -0.45);
+
+    // Dedicated viewmodel light so the active weapon stays crisp without overexposing gold/colors
+    const viewmodelLight = new THREE.DirectionalLight(0xffffff, 0.36);
+    viewmodelLight.position.set(0.4, 0.5, 0.8);
+    this.camera.add(viewmodelLight);
+
+    // Dynamic fiery muzzle flash point light illuminating barrel & nearby walls
+    this.muzzleLight = new THREE.PointLight(0xff8800, 0, 9.5);
+    this.muzzleLight.position.set(0.22, -0.04, -1.05);
+    this.camera.add(this.muzzleLight);
+
+    // Live shifting aura light when wielding the Legendary Celestial Sovereign AWP
+    this.legendaryAuraLight = new THREE.PointLight(0x06b6d4, 0, 6.0);
+    this.legendaryAuraLight.position.set(0.24, -0.08, -0.78);
+    this.camera.add(this.legendaryAuraLight);
   }
 
   private refreshRifleSkin(): void {
-    const existing = this.weaponModels.rifle;
     if (!this.weaponRig) return;
-    const prismEquipped = loadEventState().equippedPrismSkin;
-    if (existing) {
-      this.weaponRig.remove(existing);
+    const evState = loadEventState();
+    const prismEquipped = evState.equippedPrismSkin;
+    const legendaryEquipped = evState.equippedLegendaryAwp;
+    const legendaryRifleEquipped = evState.equippedLegendaryRifle;
+    const legendaryPistolEquipped = evState.equippedLegendaryPistol;
+    const legendaryShotgunEquipped = evState.equippedLegendaryShotgun;
+    const legendaryRocketEquipped = evState.equippedLegendaryRocket;
+    this.hasLegendaryAwp = legendaryEquipped;
+    this.hasLegendaryRifle = legendaryRifleEquipped;
+    this.hasLegendaryPistol = legendaryPistolEquipped;
+    this.hasLegendaryShotgun = legendaryShotgunEquipped;
+    this.hasLegendaryRocket = legendaryRocketEquipped;
+
+    const existingRifle = this.weaponModels.rifle;
+    if (existingRifle) {
+      this.weaponRig.remove(existingRifle);
     }
-    const updated = createWeaponModel('rifle', prismEquipped);
-    updated.visible = this.activeWeapon === 'rifle';
-    this.weaponModels.rifle = updated;
-    this.weaponRig.add(updated);
+    const updatedRifle = createWeaponModel(
+      'rifle',
+      prismEquipped && !legendaryRifleEquipped,
+      false,
+      legendaryRifleEquipped,
+      false,
+      false,
+      false
+    );
+    updatedRifle.visible = this.activeWeapon === 'rifle';
+    this.weaponModels.rifle = updatedRifle;
+    this.weaponRig.add(updatedRifle);
+
+    const existingSniper = this.weaponModels.sniper;
+    if (existingSniper) {
+      this.weaponRig.remove(existingSniper);
+    }
+    const updatedSniper = createWeaponModel('sniper', false, legendaryEquipped, false, false, false, false);
+    updatedSniper.visible = this.activeWeapon === 'sniper';
+    this.weaponModels.sniper = updatedSniper;
+    this.weaponRig.add(updatedSniper);
+
+    const existingPistol = this.weaponModels.pistol;
+    if (existingPistol) {
+      this.weaponRig.remove(existingPistol);
+    }
+    const updatedPistol = createWeaponModel('pistol', false, false, false, legendaryPistolEquipped, false, false);
+    updatedPistol.visible = this.activeWeapon === 'pistol';
+    this.weaponModels.pistol = updatedPistol;
+    this.weaponRig.add(updatedPistol);
+
+    const existingShotgun = this.weaponModels.shotgun;
+    if (existingShotgun) {
+      this.weaponRig.remove(existingShotgun);
+    }
+    const updatedShotgun = createWeaponModel('shotgun', false, false, false, false, legendaryShotgunEquipped, false);
+    updatedShotgun.visible = this.activeWeapon === 'shotgun';
+    this.weaponModels.shotgun = updatedShotgun;
+    this.weaponRig.add(updatedShotgun);
+
+    const existingRocket = this.weaponModels.rocket;
+    if (existingRocket) {
+      this.weaponRig.remove(existingRocket);
+    }
+    const updatedRocket = createWeaponModel('rocket', false, false, false, false, false, legendaryRocketEquipped);
+    updatedRocket.visible = this.activeWeapon === 'rocket';
+    this.weaponModels.rocket = updatedRocket;
+    this.weaponRig.add(updatedRocket);
   }
 
   private initEventListeners(): void {
@@ -439,6 +590,7 @@ export class GameEngine {
       // Right click: Aim Down Sights (ADS)
       e.preventDefault();
       this.isAimingDownSights = true;
+      this.callbacks.onAdsChange?.(true);
     }
   };
 
@@ -447,6 +599,7 @@ export class GameEngine {
       this.isMouseDown = false;
     } else if (e.button === 2) {
       this.isAimingDownSights = false;
+      this.callbacks.onAdsChange?.(false);
     }
   };
 
@@ -482,7 +635,7 @@ export class GameEngine {
   };
 
   private handleWheel = (e: WheelEvent): void => {
-    if (this.isPaused || this.isMatchOver) return;
+    if (this.isPaused || this.isMatchOver || this.gameMode === 'sniper_duel') return;
     const weapons: WeaponType[] = ['rifle', 'pistol', 'shotgun', 'sniper', 'rocket'];
     const idx = weapons.indexOf(this.activeWeapon);
     if (e.deltaY > 0) {
@@ -589,7 +742,10 @@ export class GameEngine {
       this.keys = {};
       this.isMouseDown = false;
       this.isMobileFiring = false;
-      this.isAimingDownSights = false;
+      if (this.isAimingDownSights) {
+        this.isAimingDownSights = false;
+        this.callbacks.onAdsChange?.(false);
+      }
       this.mobileMove = { x: 0, y: 0 };
       this.mobileLook = { x: 0, y: 0 };
     } else {
@@ -608,6 +764,7 @@ export class GameEngine {
   }
 
   public switchWeapon(type: WeaponType): void {
+    if (this.gameMode === 'sniper_duel' && type !== 'sniper') return;
     if (this.activeWeapon === type || this.isReloading || this.isPaused || this.isMatchOver) return;
     this.activeWeapon = type;
 
@@ -615,6 +772,25 @@ export class GameEngine {
     Object.entries(this.weaponModels).forEach(([wType, model]) => {
       if (model) model.visible = wType === type;
     });
+
+    if (type === 'sniper' && this.hasLegendaryAwp) {
+      this.legendaryOverdrive = 0.85;
+      soundEngine.playLegendaryTransform();
+    } else if (type === 'rifle' && this.hasLegendaryRifle) {
+      this.rifleHeat = Math.max(this.rifleHeat, 0.72);
+      soundEngine.playLegendaryTransform();
+    } else if (type === 'pistol' && this.hasLegendaryPistol) {
+      this.pistolVenom = Math.max(this.pistolVenom, 0.78);
+      this.pistolSlideKick = 0.85;
+      soundEngine.playPistolShowcaseDraw();
+    } else if (type === 'shotgun' && this.hasLegendaryShotgun) {
+      this.shotgunFrost = Math.max(this.shotgunFrost, 0.82);
+      this.shotgunPumpPulse = 0.9;
+      soundEngine.playShotgunShowcasePump();
+    } else if (type === 'rocket' && this.hasLegendaryRocket) {
+      this.rocketCharge = Math.max(this.rocketCharge, 0.85);
+      soundEngine.playRocketShowcaseLock();
+    }
 
     this.callbacks.onWeaponChange(type);
     this.callbacks.onAmmoUpdate(
@@ -632,6 +808,20 @@ export class GameEngine {
     this.isReloading = true;
     this.reloadTimer = cfg.reloadTime;
     this.isAimingDownSights = false; // Drop ADS during reload so reload motion is prominent
+    this.callbacks.onAdsChange?.(false);
+    if (
+      (this.activeWeapon === 'sniper' && this.hasLegendaryAwp) ||
+      (this.activeWeapon === 'rifle' && this.hasLegendaryRifle) ||
+      (this.activeWeapon === 'pistol' && this.hasLegendaryPistol) ||
+      (this.activeWeapon === 'shotgun' && this.hasLegendaryShotgun) ||
+      (this.activeWeapon === 'rocket' && this.hasLegendaryRocket)
+    ) {
+      soundEngine.playLegendaryTransform();
+      if (this.activeWeapon === 'rifle') this.rifleHeat = 0.85;
+      if (this.activeWeapon === 'pistol') this.pistolVenom = 0.9;
+      if (this.activeWeapon === 'shotgun') this.shotgunFrost = 0.92;
+      if (this.activeWeapon === 'rocket') this.rocketCharge = 0.95;
+    }
     soundEngine.playReload();
     this.callbacks.onAmmoUpdate(this.currentAmmo[this.activeWeapon], cfg.magSize, true, 0);
   }
@@ -639,9 +829,15 @@ export class GameEngine {
   public toggleAimDownSights(aiming: boolean): void {
     if (this.isPaused || this.isMatchOver) {
       this.isAimingDownSights = false;
+      this.callbacks.onAdsChange?.(false);
       return;
     }
+    if (aiming && !this.isAimingDownSights && this.activeWeapon === 'sniper' && this.hasLegendaryAwp) {
+      soundEngine.playLegendaryTransform();
+      this.legendaryOverdrive = Math.max(this.legendaryOverdrive, 0.75);
+    }
     this.isAimingDownSights = aiming;
+    this.callbacks.onAdsChange?.(aiming);
   }
 
   /**
@@ -698,6 +894,9 @@ export class GameEngine {
     if (this.gameMode === 'ctf' || this.gameMode === 'team') {
       return this.flagTeam === 'red' ? Math.PI : 0;
     }
+    if (this.currentMapId === 'highrise') {
+      return this.playerPos.z < 0 ? Math.PI : 0;
+    }
     return 0;
   }
 
@@ -729,7 +928,8 @@ export class GameEngine {
     this.isCrouching = false;
     this.currentEyeHeight = 1.55;
     this.playerSpawnProtectionTimer = 2.5;
-    this.matchTimeRemaining = this.gameMode === 'team' ? 180 : 300;
+    this.matchTimeRemaining =
+      this.gameMode === 'team' ? 180 : this.gameMode === 'sniper_duel' ? 240 : 300;
     this.teamScores = { red: 0, blue: 0 };
     this.teamHudTimer = 0;
     this.lastAutoAimLocked = false;
@@ -740,10 +940,18 @@ export class GameEngine {
     this.isPaused = false;
     this.refreshRifleSkin();
 
-    // [Bug #2] Reset stats, ragdoll, VFX, timer senjata, reload, dan state ADS
+    // [Bug #2] Reset stats, ragdoll, VFX, cars, timer senjata, reload, dan state ADS
     this.stats = createEmptyStats();
     this.clearRagdolls();
     this.vfx.clear();
+    if (this.vehicleManager) {
+      this.vehicleManager.spawnCarsForMap(this.currentMapId);
+      this.physics.setMapBlocks([...map.blocks, ...this.vehicleManager.getColliderBlocks()]);
+    }
+    this.playerLaunchTimer = 0;
+    this.blastShakeTimer = 0;
+    this.muzzleLightTimer = 0;
+    if (this.muzzleLight) this.muzzleLight.intensity = 0;
 
     this.isReloading = false;
     this.reloadTimer = 0;
@@ -779,6 +987,14 @@ export class GameEngine {
     this.weaponRig.visible = true;
     this.weaponRig.position.set(0.24, -0.22, -0.45);
     this.weaponRig.rotation.set(0.04, 0.13, -0.09);
+
+    if (this.gameMode === 'sniper_duel') {
+      this.activeWeapon = 'sniper';
+    }
+    Object.entries(this.weaponModels).forEach(([wType, model]) => {
+      if (model) model.visible = wType === this.activeWeapon;
+    });
+    this.callbacks.onAdsChange?.(false);
 
     if (this.gameMode === 'sector_domination') {
       this.botManager.spawnBots(7, this.playerColor, this.gameMode, {
@@ -1020,11 +1236,34 @@ export class GameEngine {
     this.callbacks.onAmmoUpdate(this.currentAmmo[this.activeWeapon], cfg.magSize, false);
 
     // Procedural sound
-    if (this.activeWeapon === 'pistol') soundEngine.playPistol();
-    else if (this.activeWeapon === 'rifle') soundEngine.playRifle();
-    else if (this.activeWeapon === 'shotgun') soundEngine.playShotgun();
-    else if (this.activeWeapon === 'sniper') soundEngine.playSniper();
-    else if (this.activeWeapon === 'rocket') {
+    const isLegendarySniper = this.activeWeapon === 'sniper' && this.hasLegendaryAwp;
+    const isLegendaryRifle = this.activeWeapon === 'rifle' && this.hasLegendaryRifle;
+    const isLegendaryPistol = this.activeWeapon === 'pistol' && this.hasLegendaryPistol;
+    const isLegendaryShotgun = this.activeWeapon === 'shotgun' && this.hasLegendaryShotgun;
+    const isLegendaryRocket = this.activeWeapon === 'rocket' && this.hasLegendaryRocket;
+    if (isLegendaryPistol) {
+      soundEngine.playLegendaryPistol();
+      this.pistolVenom = Math.min(1, this.pistolVenom + 0.38);
+      this.pistolSlideKick = 1.0;
+    } else if (this.activeWeapon === 'pistol') soundEngine.playPistol();
+    else if (isLegendaryRifle) {
+      soundEngine.playLegendaryRifle();
+      this.rifleHeat = Math.min(1, this.rifleHeat + 0.24);
+    } else if (this.activeWeapon === 'rifle') soundEngine.playRifle();
+    else if (isLegendaryShotgun) {
+      soundEngine.playLegendaryShotgun();
+      this.shotgunFrost = 1.0;
+      this.shotgunPumpPulse = 1.0;
+    } else if (this.activeWeapon === 'shotgun') soundEngine.playShotgun();
+    else if (isLegendarySniper) {
+      soundEngine.playLegendarySniper();
+      this.legendaryOverdrive = 1.0;
+    } else if (this.activeWeapon === 'sniper') soundEngine.playSniper();
+    else if (isLegendaryRocket) {
+      soundEngine.playLegendaryRocketLaunch();
+      this.rocketCharge = 1.0;
+      this.rocketFirePulse = 1.0;
+    } else if (this.activeWeapon === 'rocket') {
       soundEngine.playRocketLaunch();
     }
 
@@ -1054,18 +1293,88 @@ export class GameEngine {
       muzzleWorldPos.copy(this.camera.position).addScaledVector(camDir, 0.4);
     }
 
-    // Spawn geometric muzzle flash
-    this.vfx.spawnMuzzleFlash(muzzleWorldPos, camDir, cfg.colorNum);
+    // Spawn bold fiery barrel-locked muzzle flash (skip when scoped in sniper 8x optic so flash never blocks lens)
+    if (!(this.isAimingDownSights && this.activeWeapon === 'sniper')) {
+      const muzzleIntensity =
+        this.activeWeapon === 'rocket'
+          ? 1.55
+          : this.activeWeapon === 'shotgun'
+            ? 1.45
+            : this.activeWeapon === 'sniper'
+              ? 1.38
+              : this.activeWeapon === 'rifle'
+                ? 1.15
+                : 0.95;
+
+      if (isLegendarySniper) {
+        this.vfx.spawnLegendaryMuzzleFlash(muzzleWorldPos, camDir, muzzleObj || undefined);
+      } else if (isLegendaryRifle) {
+        this.vfx.spawnInfernoMuzzleFlash(muzzleWorldPos, camDir, muzzleObj || undefined);
+      } else if (isLegendaryPistol) {
+        this.vfx.spawnVenomMuzzleFlash(muzzleWorldPos, camDir, muzzleObj || undefined);
+      } else if (isLegendaryShotgun) {
+        this.vfx.spawnFrostMuzzleFlash(muzzleWorldPos, camDir, muzzleObj || undefined);
+      } else if (isLegendaryRocket) {
+        this.vfx.spawnSingularityMuzzleFlash(muzzleWorldPos, camDir, muzzleObj || undefined);
+      } else {
+        this.vfx.spawnMuzzleFlash(
+          muzzleWorldPos,
+          camDir,
+          cfg.colorNum,
+          muzzleObj || undefined,
+          muzzleIntensity
+        );
+      }
+
+      if (this.muzzleLight) {
+        this.muzzleLight.color.setHex(
+          isLegendarySniper
+            ? 0x06b6d4
+            : isLegendaryRifle
+              ? 0xf97316
+              : isLegendaryPistol
+                ? 0x10b981
+                : isLegendaryShotgun
+                  ? 0x38bdf8
+                  : isLegendaryRocket
+                    ? 0x8b5cf6
+                    : 0xea580c
+        );
+        this.muzzleLight.intensity = isLegendarySniper
+          ? 2.6
+          : isLegendaryRocket
+            ? 2.75
+            : isLegendaryShotgun
+              ? 2.55
+              : isLegendaryRifle
+                ? 2.35
+                : isLegendaryPistol
+                  ? 2.1
+                  : 1.9 * muzzleIntensity;
+        this.muzzleLightTimer = isLegendarySniper
+          ? 0.14
+          : isLegendaryRocket
+            ? 0.16
+            : isLegendaryShotgun
+              ? 0.135
+              : isLegendaryRifle
+                ? 0.115
+                : isLegendaryPistol
+                  ? 0.11
+                  : 0.105;
+      }
+    }
 
     if (cfg.isProjectile) {
-      // Fire physical rocket projectile
+      // Fire physical rocket projectile (with Cosmic Singularity Warhead when legendary skin equipped)
       this.vfx.spawnRocket(
         muzzleWorldPos,
         camDir,
         cfg.bulletSpeed,
         'player',
         this.playerColor,
-        cfg.damage
+        cfg.damage,
+        isLegendaryRocket
       );
       this.callbacks.onStatsUpdate({ ...this.stats });
       return;
@@ -1085,6 +1394,7 @@ export class GameEngine {
     // [Bug #5] Gunakan array khusus mapMeshes agar peluru tidak mengenai tracer, partikel, atau ragdoll
     const raycaster = new THREE.Raycaster();
     const envMeshes = this.mapMeshes;
+    const vehicleMeshes = this.vehicleManager ? this.vehicleManager.getHitMeshes() : [];
 
     let didHitAny = false;
     let didHeadshotAny = false;
@@ -1103,19 +1413,23 @@ export class GameEngine {
       raycaster.set(this.camera.position, rayDir);
       raycaster.far = cfg.range;
 
-      // Check hit against bots first
+      // Check hit against bots, cars, and environment
       const botHits = raycaster.intersectObjects(candidateMeshes, false);
+      const vehicleHits =
+        vehicleMeshes.length > 0 ? raycaster.intersectObjects(vehicleMeshes, false) : [];
       const envHits = raycaster.intersectObjects(envMeshes, false);
 
       const closestBotHit = botHits[0];
+      const closestVehicleHit = vehicleHits[0];
       const closestEnvHit = envHits[0];
+
+      const botDist = closestBotHit ? closestBotHit.distance : Infinity;
+      const carDist = closestVehicleHit ? closestVehicleHit.distance : Infinity;
+      const envDist = closestEnvHit ? closestEnvHit.distance : Infinity;
 
       let hitPoint = this.camera.position.clone().addScaledVector(rayDir, cfg.range);
 
-      if (
-        closestBotHit &&
-        (!closestEnvHit || closestBotHit.distance < closestEnvHit.distance)
-      ) {
+      if (closestBotHit && botDist <= carDist && botDist <= envDist) {
         // Hit Bot!
         hitPoint = closestBotHit.point;
         didHitAny = true;
@@ -1133,17 +1447,45 @@ export class GameEngine {
           this.applyDamageToBot(hitBot, damage, isHeadshot, rayDir, 'player', this.activeWeapon);
         }
 
-        // Particle impact burst
+        const hitNormal = closestBotHit.face ? closestBotHit.face.normal : new THREE.Vector3(0, 1, 0);
+        // Particle impact burst + fiery spark pop
         this.vfx.spawnImpact(
           hitPoint,
-          closestBotHit.face ? closestBotHit.face.normal : new THREE.Vector3(0, 1, 0),
-          hitBot ? WEAPON_CONFIGS[this.activeWeapon].colorNum : 0xFFFFFF,
-          8
+          hitNormal,
+          isLegendarySniper
+            ? 0xfbbf24
+            : isLegendaryShotgun
+              ? 0x38bdf8
+              : hitBot
+                ? WEAPON_CONFIGS[this.activeWeapon].colorNum
+                : 0xffffff,
+          isLegendarySniper ? 14 : isLegendaryShotgun ? 11 : 9
+        );
+        this.vfx.spawnImpact(
+          hitPoint,
+          hitNormal,
+          isLegendarySniper ? 0x00f5ff : isLegendaryShotgun ? 0x818cf8 : 0xfbbf24,
+          isLegendarySniper ? 8 : isLegendaryShotgun ? 7 : 5
         );
 
         // 3D Damage Indicator text
         if (this.settings.showDamageNumbers) {
           this.vfx.addDamageIndicator(damage, isHeadshot, hitPoint, this.camera);
+        }
+      } else if (closestVehicleHit && carDist <= envDist) {
+        // Hit Explosive Car!
+        hitPoint = closestVehicleHit.point;
+        didHitAny = true;
+        const carNormal = closestVehicleHit.face ? closestVehicleHit.face.normal : new THREE.Vector3(0, 1, 0);
+        this.vfx.spawnImpact(hitPoint, carNormal, 0xff7700, 10);
+        this.vfx.spawnRisingEmber(hitPoint);
+
+        const carId = closestVehicleHit.object.userData.vehicleId as string | undefined;
+        if (carId && this.vehicleManager) {
+          const explodedCar = this.vehicleManager.damageCar(carId, cfg.damage, 'player');
+          if (explodedCar) {
+            this.handleCarExplosion(explodedCar, 'player');
+          }
         }
       } else if (closestEnvHit) {
         // Hit Wall or floor
@@ -1155,13 +1497,60 @@ export class GameEngine {
         this.vfx.spawnImpact(
           hitPoint,
           closestEnvHit.face ? closestEnvHit.face.normal : new THREE.Vector3(0, 1, 0),
-          wallColor,
-          5
+          isLegendarySniper
+            ? 0xfbbf24
+            : isLegendaryRifle
+              ? 0xf97316
+              : isLegendaryPistol
+                ? 0x84cc16
+                : isLegendaryShotgun
+                  ? 0x38bdf8
+                  : wallColor,
+          isLegendarySniper ? 10 : isLegendaryShotgun ? 8 : isLegendaryRifle ? 8 : isLegendaryPistol ? 7 : 5
         );
+        if (isLegendarySniper) {
+          this.vfx.spawnImpact(
+            hitPoint,
+            closestEnvHit.face ? closestEnvHit.face.normal : new THREE.Vector3(0, 1, 0),
+            0x00f5ff,
+            6
+          );
+        } else if (isLegendaryRifle) {
+          this.vfx.spawnImpact(
+            hitPoint,
+            closestEnvHit.face ? closestEnvHit.face.normal : new THREE.Vector3(0, 1, 0),
+            0xdc2626,
+            4
+          );
+        } else if (isLegendaryPistol) {
+          this.vfx.spawnImpact(
+            hitPoint,
+            closestEnvHit.face ? closestEnvHit.face.normal : new THREE.Vector3(0, 1, 0),
+            0xa855f7,
+            4
+          );
+        } else if (isLegendaryShotgun) {
+          this.vfx.spawnImpact(
+            hitPoint,
+            closestEnvHit.face ? closestEnvHit.face.normal : new THREE.Vector3(0, 1, 0),
+            0x818cf8,
+            5
+          );
+        }
       }
 
-      // Spawn colorful bullet trail
-      this.vfx.spawnBulletTracer(muzzleWorldPos, hitPoint, cfg.colorNum);
+      // Spawn colorful bullet trail (railgun / inferno dragon / toxic venom / cryo frost pellets)
+      if (isLegendarySniper) {
+        this.vfx.spawnLegendaryTracer(muzzleWorldPos, hitPoint);
+      } else if (isLegendaryRifle) {
+        this.vfx.spawnInfernoTracer(muzzleWorldPos, hitPoint);
+      } else if (isLegendaryPistol) {
+        this.vfx.spawnVenomTracer(muzzleWorldPos, hitPoint);
+      } else if (isLegendaryShotgun) {
+        this.vfx.spawnFrostTracer(muzzleWorldPos, hitPoint, p % 3 === 0);
+      } else {
+        this.vfx.spawnBulletTracer(muzzleWorldPos, hitPoint, cfg.colorNum);
+      }
     }
 
     if (didHitAny) {
@@ -1193,6 +1582,17 @@ export class GameEngine {
     if (!bot.isAlive || this.isMatchOver || damage <= 0) return;
 
     bot.health -= damage;
+    bot.hitFlinchTimer = 0.28;
+    if (
+      bot.isGrounded &&
+      (isHeadshot ||
+        weaponUsed === 'shotgun' ||
+        weaponUsed === 'sniper' ||
+        weaponUsed === 'rocket')
+    ) {
+      bot.velocity.y = Math.max(bot.velocity.y, 6.2);
+      bot.isGrounded = false;
+    }
     if (attacker === 'player') {
       this.stats.damageDealt += damage;
     }
@@ -1206,7 +1606,30 @@ export class GameEngine {
       if (attacker === 'player') {
         this.stats.kills++;
         this.stats.score += isHeadshot ? 150 : 100;
-        soundEngine.playKill();
+        const wep = weaponUsed || this.activeWeapon;
+        const usedLegendaryAwp = wep === 'sniper' && this.hasLegendaryAwp;
+        const usedLegendaryRifle = wep === 'rifle' && this.hasLegendaryRifle;
+        const usedLegendaryPistol = wep === 'pistol' && this.hasLegendaryPistol;
+        const usedLegendaryShotgun = wep === 'shotgun' && this.hasLegendaryShotgun;
+        const usedLegendaryRocket = wep === 'rocket' && this.hasLegendaryRocket;
+        if (usedLegendaryAwp) {
+          soundEngine.playLegendaryKill();
+          this.vfx.spawnLegendaryKillPillar(bot.position);
+        } else if (usedLegendaryRifle) {
+          soundEngine.playLegendaryRifleKill();
+          this.vfx.spawnInfernoKillBurst(bot.position);
+        } else if (usedLegendaryPistol) {
+          soundEngine.playLegendaryPistolKill();
+          this.vfx.spawnVenomKillBurst(bot.position);
+        } else if (usedLegendaryShotgun) {
+          soundEngine.playLegendaryShotgunKill();
+          this.vfx.spawnFrostKillBurst(bot.position);
+        } else if (usedLegendaryRocket) {
+          soundEngine.playLegendaryRocketKill();
+          this.vfx.spawnSingularityKillBurst(bot.position);
+        } else {
+          soundEngine.playKill();
+        }
       } else {
         // [Bug #7 & #9] Kredit kill untuk bot penyerang tanpa menyentuh stats pemain
         attacker.kills++;
@@ -1273,6 +1696,136 @@ export class GameEngine {
   }
 
   /**
+   * Triggers a massive fiery car explosion that launches nearby characters sky-high
+   * with dramatic airborne knockback animation and chain-reacts adjacent cars.
+   */
+  private handleCarExplosion(
+    car: ExplosiveCar,
+    shooterId: 'player' | string,
+    visited: Set<string> = new Set()
+  ): void {
+    if (visited.has(car.id)) return;
+    visited.add(car.id);
+
+    soundEngine.playCarExplosion();
+    this.vfx.spawnCarExplosion(car.position);
+    this.blastShakeTimer = Math.max(this.blastShakeTimer, 0.52);
+
+    const blastOrigin = new THREE.Vector3(car.position.x, car.position.y + 0.9, car.position.z);
+    const blastRadius = 11.5;
+    const bots = this.botManager.getBots();
+    const attackerBot = shooterId !== 'player' ? bots.find((b) => b.id === shooterId) : undefined;
+    const isTeamBased =
+      this.gameMode === 'team' ||
+      this.gameMode === 'sector_domination' ||
+      this.gameMode === 'ctf';
+
+    // 1. Launch & damage nearby Player
+    if (this.isPlayerAlive && !this.sectorManager?.isPrepPhase() && !this.sectorManager?.isRoundOver()) {
+      const playerCenter = new THREE.Vector3(this.playerPos.x, this.playerPos.y + 0.9, this.playerPos.z);
+      const dist = blastOrigin.distanceTo(playerCenter);
+      if (dist <= blastRadius) {
+        const falloff = Math.max(0, 1 - dist / blastRadius);
+        const pushDir = playerCenter.clone().sub(blastOrigin);
+        pushDir.y = 0;
+        if (pushDir.lengthSq() > 1e-4) pushDir.normalize();
+        else pushDir.set(Math.random() - 0.5, 0, Math.random() - 0.5).normalize();
+
+        const horizPower = 5.5 + falloff * 14.5;
+        this.playerVel.x = pushDir.x * horizPower;
+        this.playerVel.z = pushDir.z * horizPower;
+        this.playerVel.y = Math.max(this.playerVel.y, 15.5 + falloff * 6.5);
+        this.isGrounded = false;
+        this.playerLaunchTimer = 0.85;
+        this.recoilPitch += 0.28 * (0.4 + falloff * 0.6);
+        this.recoilRoll += (Math.random() > 0.5 ? 1 : -1) * 0.16;
+
+        const rawDmg = Math.round(90 * falloff);
+        const dmg = shooterId === 'player' ? Math.min(58, Math.round(rawDmg * 0.65)) : rawDmg;
+        if (dmg > 0) {
+          this.applyDamageToPlayer(
+            dmg,
+            attackerBot ? attackerBot.name : 'Car Explosion',
+            attackerBot ? attackerBot.color : 'orange',
+            'rocket',
+            attackerBot
+          );
+        }
+      }
+    }
+
+    // 2. Launch & damage nearby Bots sky-high with arms-up flailing animation
+    let hitAnyEnemyBot = false;
+    bots.forEach((b) => {
+      if (!b.isAlive) return;
+      const botCenter = new THREE.Vector3(b.position.x, b.position.y + 0.9, b.position.z);
+      const dist = blastOrigin.distanceTo(botCenter);
+      if (dist <= blastRadius) {
+        const falloff = Math.max(0, 1 - dist / blastRadius);
+        const pushDir = botCenter.clone().sub(blastOrigin);
+        pushDir.y = 0;
+        if (pushDir.lengthSq() > 1e-4) pushDir.normalize();
+        else pushDir.set(Math.random() - 0.5, 0, Math.random() - 0.5).normalize();
+
+        const horizPower = 5.5 + falloff * 14.0;
+        b.velocity.x = pushDir.x * horizPower;
+        b.velocity.z = pushDir.z * horizPower;
+        b.velocity.y = 14.5 + falloff * 7.5;
+        b.isGrounded = false;
+        b.launchTimer = 1.25;
+        b.hitFlinchTimer = 0.45;
+
+        const friendlyFire =
+          isTeamBased &&
+          ((shooterId === 'player' && b.team === 'ally') ||
+            (attackerBot && b.team === attackerBot.team));
+        if (!friendlyFire) {
+          const dmg = Math.round(115 * falloff);
+          if (dmg > 0) {
+            const impactDir = pushDir.clone().add(new THREE.Vector3(0, 0.85, 0)).normalize();
+            this.applyDamageToBot(
+              b,
+              dmg,
+              false,
+              impactDir,
+              shooterId === 'player' ? 'player' : attackerBot || 'player',
+              'rocket'
+            );
+            if (shooterId === 'player') {
+              hitAnyEnemyBot = true;
+              if (this.settings.showDamageNumbers) {
+                this.vfx.addDamageIndicator(dmg, false, botCenter, this.camera);
+              }
+            }
+          }
+        }
+      }
+    });
+
+    if (hitAnyEnemyBot) {
+      this.callbacks.onHitMarker({
+        active: true,
+        isHeadshot: false,
+        time: Date.now(),
+      });
+      this.callbacks.onStatsUpdate({ ...this.stats });
+    }
+
+    // 3. Chain-reaction explosions to adjacent cars!
+    if (this.vehicleManager) {
+      const chainExploded = this.vehicleManager.damageCarsInRadius(
+        blastOrigin,
+        9.5,
+        95,
+        shooterId
+      );
+      chainExploded.forEach((otherCar) => {
+        this.handleCarExplosion(otherCar, shooterId, visited);
+      });
+    }
+  }
+
+  /**
    * [Bug #5, #7, #10] Handles bot shooting at player or opposing bots (in team mode)
    */
   private handleBotFire = (bot: BotEntity, aimDir: THREE.Vector3): void => {
@@ -1288,7 +1841,7 @@ export class GameEngine {
     const cfg = WEAPON_CONFIGS[bot.weapon];
     const botMuzzle = bot.position.clone().add(new THREE.Vector3(0, 1.4, 0));
 
-    this.vfx.spawnMuzzleFlash(botMuzzle, aimDir, cfg.colorNum);
+    this.vfx.spawnMuzzleFlash(botMuzzle, aimDir, cfg.colorNum, undefined, 1.15);
 
     if (cfg.isProjectile) {
       this.vfx.spawnRocket(
@@ -1310,9 +1863,26 @@ export class GameEngine {
 
     let hitPoint = wallHit ? wallHit.point.clone() : botMuzzle.clone().addScaledVector(aimDir, cfg.range);
     let closestTargetDist = maxHitDist;
-    let hitTargetType: 'none' | 'player' | 'bot' = 'none';
+    let hitTargetType: 'none' | 'player' | 'bot' | 'car' = 'none';
     let hitEnemyBot: BotEntity | null = null;
     let hitEnemyBotHeadshot = false;
+    let hitCarId: string | undefined;
+    let hitCarNormal: THREE.Vector3 | undefined;
+
+    if (this.vehicleManager) {
+      const carMeshes = this.vehicleManager.getHitMeshes();
+      if (carMeshes.length > 0) {
+        const carHits = ray.intersectObjects(carMeshes, false);
+        const closestCarHit = carHits[0];
+        if (closestCarHit && closestCarHit.distance < closestTargetDist) {
+          closestTargetDist = closestCarHit.distance;
+          hitTargetType = 'car';
+          hitPoint = closestCarHit.point.clone();
+          hitCarId = closestCarHit.object.userData.vehicleId as string | undefined;
+          hitCarNormal = closestCarHit.face ? closestCarHit.face.normal : new THREE.Vector3(0, 1, 0);
+        }
+      }
+    }
 
     const isTeamBased =
       this.gameMode === 'team' ||
@@ -1338,8 +1908,8 @@ export class GameEngine {
       }
     }
 
-    // [Bug #10] Di mode team, sector_domination, maupun FFA, bot dapat menembak dan mengeliminasi bot lawan
-    if (isTeamBased || this.gameMode === 'ffa') {
+    // [Bug #10] Di mode team, sector_domination, FFA, maupun sniper_duel, bot dapat menembak dan mengeliminasi bot lawan
+    if (isTeamBased || this.gameMode === 'ffa' || this.gameMode === 'sniper_duel') {
       const enemyBots = this.botManager
         .getBots()
         .filter(
@@ -1377,6 +1947,12 @@ export class GameEngine {
       const baseDmg = Math.round(cfg.damage * 0.65);
       const dmg = hitEnemyBotHeadshot ? Math.round(baseDmg * 1.8) : baseDmg;
       this.applyDamageToBot(hitEnemyBot, dmg, hitEnemyBotHeadshot, aimDir, bot, bot.weapon);
+    } else if (hitTargetType === 'car' && hitCarId && this.vehicleManager) {
+      this.vfx.spawnImpact(hitPoint, hitCarNormal || new THREE.Vector3(0, 1, 0), 0xff7700, 7);
+      const explodedCar = this.vehicleManager.damageCar(hitCarId, Math.round(cfg.damage * 0.55), bot.id);
+      if (explodedCar) {
+        this.handleCarExplosion(explodedCar, bot.id);
+      }
     }
 
     this.vfx.spawnBulletTracer(botMuzzle, hitPoint, cfg.colorNum);
@@ -1407,6 +1983,7 @@ export class GameEngine {
       this.isPlayerAlive = false;
       this.deathTimer = 3.0;
       this.isAimingDownSights = false;
+      this.callbacks.onAdsChange?.(false);
       this.isMouseDown = false;
       this.isMobileFiring = false;
       this.killerInfo = { name: attackerName, color: attackerColor, weapon };
@@ -1478,7 +2055,8 @@ export class GameEngine {
     if (
       this.gameMode === 'sector_domination' ||
       this.gameMode === 'ctf' ||
-      this.gameMode === 'team'
+      this.gameMode === 'team' ||
+      this.currentMapId === 'highrise'
     ) {
       this.playerYaw = this.getInitialSpawnYaw();
     }
@@ -1515,6 +2093,7 @@ export class GameEngine {
     this.isMouseDown = false;
     this.isMobileFiring = false;
     this.isAimingDownSights = false;
+    this.callbacks.onAdsChange?.(false);
     this.keys = {};
     if (this.respawnTimeoutId !== null) {
       clearTimeout(this.respawnTimeoutId);
@@ -1569,6 +2148,16 @@ export class GameEngine {
     // 1. Timers
     if (this.fireTimer > 0) this.fireTimer -= delta;
     if (this.playerSpawnProtectionTimer > 0) this.playerSpawnProtectionTimer -= delta;
+    if (this.playerLaunchTimer > 0) this.playerLaunchTimer = Math.max(0, this.playerLaunchTimer - delta);
+    if (this.blastShakeTimer > 0) this.blastShakeTimer = Math.max(0, this.blastShakeTimer - delta);
+    if (this.muzzleLight && this.muzzleLightTimer > 0) {
+      this.muzzleLightTimer -= delta;
+      if (this.muzzleLightTimer <= 0) {
+        this.muzzleLight.intensity = 0;
+      } else {
+        this.muzzleLight.intensity = THREE.MathUtils.damp(this.muzzleLight.intensity, 0, 26, delta);
+      }
+    }
 
     if (this.isReloading) {
       this.reloadTimer -= delta;
@@ -1729,9 +2318,15 @@ export class GameEngine {
 
       this.currentStrafeFactor = THREE.MathUtils.damp(this.currentStrafeFactor, strafeInput, 10, delta);
 
-      // Friction / acceleration interpolation
-      this.playerVel.x = THREE.MathUtils.damp(this.playerVel.x, moveVec.x * targetSpeed, 12, delta);
-      this.playerVel.z = THREE.MathUtils.damp(this.playerVel.z, moveVec.z * targetSpeed, 12, delta);
+      // Friction / acceleration interpolation (preserve blast knockback momentum while launched)
+      if (this.playerLaunchTimer > 0) {
+        const airDrag = Math.max(0, 1 - delta * 1.1);
+        this.playerVel.x *= airDrag;
+        this.playerVel.z *= airDrag;
+      } else {
+        this.playerVel.x = THREE.MathUtils.damp(this.playerVel.x, moveVec.x * targetSpeed, 12, delta);
+        this.playerVel.z = THREE.MathUtils.damp(this.playerVel.z, moveVec.z * targetSpeed, 12, delta);
+      }
 
       // Jump
       if (this.keys[kb.jump] && this.isGrounded) {
@@ -1754,6 +2349,14 @@ export class GameEngine {
       this.playerPos.copy(physRes.newPosition);
       this.playerVel.copy(physRes.newVelocity);
       this.isGrounded = physRes.isGrounded;
+      if (this.isGrounded && this.playerLaunchTimer > 0 && this.playerLaunchTimer < 0.55) {
+        this.playerLaunchTimer = 0;
+      }
+
+      // Chasm / Jurang fall elimination
+      if (this.abyssFloorY < 0 && this.playerPos.y < -12) {
+        this.applyDamageToPlayer(999, 'Abyss Chasm', 'cyan', 'sniper');
+      }
 
       // Jump Pad Trigger
       if (physRes.jumpPadHit) {
@@ -1773,11 +2376,15 @@ export class GameEngine {
       const targetCameraRoll = (this.currentStrafeFactor * 0.054 - this.mouseDeltaX * 0.00035) * tiltScale;
       this.cameraRoll = THREE.MathUtils.damp(this.cameraRoll, targetCameraRoll, 10, delta);
 
-      // Camera orientation (Yaw + Pitch + Dynamic Roll + Recoil)
+      // Camera orientation (Yaw + Pitch + Dynamic Roll + Recoil + Blast Shake)
+      const shakePower = this.blastShakeTimer > 0 ? Math.min(1, this.blastShakeTimer / 0.5) * 0.095 : 0;
+      const shakeX = shakePower > 0 ? (Math.random() - 0.5) * shakePower * 2 : 0;
+      const shakeY = shakePower > 0 ? (Math.random() - 0.5) * shakePower * 2 : 0;
+      const shakeZ = shakePower > 0 ? (Math.random() - 0.5) * shakePower * 1.4 : 0;
       const euler = new THREE.Euler(
-        this.playerPitch + this.recoilPitch,
-        this.playerYaw + this.recoilYaw,
-        this.cameraRoll + this.recoilRoll,
+        this.playerPitch + this.recoilPitch + shakeX,
+        this.playerYaw + this.recoilYaw + shakeY,
+        this.cameraRoll + this.recoilRoll + shakeZ,
         'YXZ'
       );
       this.camera.quaternion.setFromEuler(euler);
@@ -1854,6 +2461,175 @@ export class GameEngine {
           reloadOffsetX = -0.04 * returnEase;
         }
       }
+
+      // Live transforming animation & shifting aura light for Legendary weapons
+      this.legendaryElapsed += delta;
+      const holdingLegendaryAwp = this.activeWeapon === 'sniper' && this.hasLegendaryAwp;
+      const holdingLegendaryRifle = this.activeWeapon === 'rifle' && this.hasLegendaryRifle;
+      const holdingLegendaryPistol = this.activeWeapon === 'pistol' && this.hasLegendaryPistol;
+      const holdingLegendaryShotgun = this.activeWeapon === 'shotgun' && this.hasLegendaryShotgun;
+      const holdingLegendaryRocket = this.activeWeapon === 'rocket' && this.hasLegendaryRocket;
+      const targetOverdrive = holdingLegendaryAwp
+        ? this.isAimingDownSights
+          ? 0.85
+          : 0.36 + Math.sin(this.legendaryElapsed * 2.2) * 0.14
+        : 0;
+      this.legendaryOverdrive = THREE.MathUtils.damp(
+        this.legendaryOverdrive,
+        targetOverdrive,
+        3.2,
+        delta
+      );
+      const targetRifleHeat = holdingLegendaryRifle
+        ? this.isAimingDownSights
+          ? 0.55
+          : 0.18 + Math.sin(this.legendaryElapsed * 2.6) * 0.08
+        : 0;
+      this.rifleHeat = THREE.MathUtils.damp(this.rifleHeat, targetRifleHeat, 2.2, delta);
+      const targetPistolVenom = holdingLegendaryPistol
+        ? this.isAimingDownSights
+          ? 0.62
+          : 0.22 + Math.sin(this.legendaryElapsed * 3.0) * 0.09
+        : 0;
+      this.pistolVenom = THREE.MathUtils.damp(this.pistolVenom, targetPistolVenom, 2.8, delta);
+      this.pistolSlideKick = THREE.MathUtils.damp(this.pistolSlideKick, 0, 14, delta);
+
+      const targetShotgunFrost = holdingLegendaryShotgun
+        ? this.isAimingDownSights
+          ? 0.68
+          : 0.26 + Math.sin(this.legendaryElapsed * 2.4) * 0.1
+        : 0;
+      this.shotgunFrost = THREE.MathUtils.damp(this.shotgunFrost, targetShotgunFrost, 2.6, delta);
+      this.shotgunPumpPulse = THREE.MathUtils.damp(this.shotgunPumpPulse, 0, 7.5, delta);
+
+      const targetRocketCharge = holdingLegendaryRocket
+        ? this.isAimingDownSights
+          ? 0.72
+          : 0.28 + Math.sin(this.legendaryElapsed * 2.2) * 0.11
+        : 0;
+      this.rocketCharge = THREE.MathUtils.damp(this.rocketCharge, targetRocketCharge, 2.4, delta);
+      this.rocketFirePulse = THREE.MathUtils.damp(this.rocketFirePulse, 0, 4.5, delta);
+
+      if (holdingLegendaryAwp) {
+        const cfg = WEAPON_CONFIGS.sniper;
+        const rProg = this.isReloading
+          ? Math.max(0, Math.min(1, 1 - this.reloadTimer / cfg.reloadTime))
+          : 0;
+        updateLegendaryAwpAnimation(
+          this.weaponModels.sniper,
+          this.legendaryElapsed,
+          delta,
+          this.legendaryOverdrive,
+          rProg,
+          this.isReloading
+        );
+        if (this.legendaryAuraLight) {
+          const ph = (this.legendaryElapsed * 1.1) % 3;
+          const r = ph < 1 ? ph * 0.96 : ph < 2 ? 0.96 - (ph - 1) * 0.11 : 0.85 * (1 - (ph - 2));
+          const g = ph < 1 ? 0.72 - ph * 0.1 : ph < 2 ? 0.62 - (ph - 1) * 0.35 : 0.27 + (ph - 2) * 0.45;
+          const b = ph < 1 ? 0.83 - ph * 0.79 : ph < 2 ? 0.04 + (ph - 1) * 0.9 : 0.94;
+          this.legendaryAuraLight.color.setRGB(r, g, b);
+          this.legendaryAuraLight.intensity = 1.0 + this.legendaryOverdrive * 1.25;
+        }
+      } else if (holdingLegendaryRifle) {
+        const cfg = WEAPON_CONFIGS.rifle;
+        const rProg = this.isReloading
+          ? Math.max(0, Math.min(1, 1 - this.reloadTimer / cfg.reloadTime))
+          : 0;
+        updateLegendaryRifleAnimation(
+          this.weaponModels.rifle,
+          this.legendaryElapsed,
+          delta,
+          this.rifleHeat,
+          rProg,
+          this.isReloading
+        );
+        if (this.legendaryAuraLight) {
+          const flicker = 0.5 + 0.5 * Math.sin(this.legendaryElapsed * 9.5);
+          this.legendaryAuraLight.color.setRGB(
+            0.92 + flicker * 0.08,
+            0.22 + flicker * 0.36,
+            0.05 + flicker * 0.06
+          );
+          this.legendaryAuraLight.intensity = 0.95 + this.rifleHeat * 1.25;
+        }
+      } else if (holdingLegendaryPistol) {
+        const cfg = WEAPON_CONFIGS.pistol;
+        const rProg = this.isReloading
+          ? Math.max(0, Math.min(1, 1 - this.reloadTimer / cfg.reloadTime))
+          : 0;
+        updateLegendaryPistolAnimation(
+          this.weaponModels.pistol,
+          this.legendaryElapsed,
+          delta,
+          this.pistolVenom,
+          rProg,
+          this.isReloading,
+          this.pistolSlideKick
+        );
+        if (this.legendaryAuraLight) {
+          const pulse = 0.5 + 0.5 * Math.sin(this.legendaryElapsed * 5.2);
+          this.legendaryAuraLight.color.setRGB(
+            0.06 + pulse * 0.45,
+            0.78 + pulse * 0.14,
+            0.35 + (1 - pulse) * 0.5
+          );
+          this.legendaryAuraLight.intensity = 0.85 + this.pistolVenom * 1.15;
+        }
+      } else if (holdingLegendaryShotgun) {
+        const cfg = WEAPON_CONFIGS.shotgun;
+        const rProg = this.isReloading
+          ? Math.max(0, Math.min(1, 1 - this.reloadTimer / cfg.reloadTime))
+          : 0;
+        updateLegendaryShotgunAnimation(
+          this.weaponModels.shotgun,
+          this.legendaryElapsed,
+          delta,
+          this.shotgunFrost,
+          rProg,
+          this.isReloading,
+          this.shotgunPumpPulse
+        );
+        if (this.legendaryAuraLight) {
+          const pulse = 0.5 + 0.5 * Math.sin(this.legendaryElapsed * 4.4);
+          this.legendaryAuraLight.color.setRGB(
+            0.08 + pulse * 0.35,
+            0.56 + pulse * 0.32,
+            0.88 + (1 - pulse) * 0.12
+          );
+          this.legendaryAuraLight.intensity = 0.95 + this.shotgunFrost * 1.25;
+        }
+      } else if (holdingLegendaryRocket) {
+        const cfg = WEAPON_CONFIGS.rocket;
+        const rProg = this.isReloading
+          ? Math.max(0, Math.min(1, 1 - this.reloadTimer / cfg.reloadTime))
+          : 0;
+        updateLegendaryRocketAnimation(
+          this.weaponModels.rocket,
+          this.legendaryElapsed,
+          delta,
+          this.rocketCharge,
+          rProg,
+          this.isReloading,
+          this.rocketFirePulse
+        );
+        if (this.legendaryAuraLight) {
+          const pulse = 0.5 + 0.5 * Math.sin(this.legendaryElapsed * 4.8);
+          this.legendaryAuraLight.color.setRGB(
+            0.54 + pulse * 0.41,
+            0.22 + (1 - pulse) * 0.14,
+            0.96 - pulse * 0.58
+          );
+          this.legendaryAuraLight.intensity = 1.05 + this.rocketCharge * 1.3;
+        }
+      } else if (this.legendaryAuraLight) {
+        this.legendaryAuraLight.intensity = 0;
+      }
+
+      // Hide 3D sniper viewmodel while 8x scope overlay is active so optic/barrel never blocks the lens
+      const isSniperScoped =
+        this.isAimingDownSights && this.activeWeapon === 'sniper' && !this.isReloading;
+      this.weaponRig.visible = !isSniperScoped;
 
       // Weapon Position
       const targetRigPos = this.isAimingDownSights
@@ -1974,26 +2750,52 @@ export class GameEngine {
       this.gameMode === 'ctf';
 
     vfxUpdate.rocketHits.forEach((hit) => {
-      soundEngine.playExplosion();
+      if (hit.isLegendarySingularity) {
+        soundEngine.playLegendaryRocketExplosion();
+        this.blastShakeTimer = Math.max(this.blastShakeTimer, 0.52);
+      } else {
+        soundEngine.playExplosion();
+        this.blastShakeTimer = Math.max(this.blastShakeTimer, 0.34);
+      }
 
       const isPlayerRocket = hit.shooterId === 'player';
       const attackerBot = !isPlayerRocket
         ? bots.find((b) => b.id === hit.shooterId)
         : undefined;
 
-      // [Bug #7] Splash damage on player menggunakan shooterId
+      // Rocket blast can detonate nearby explosive cars!
+      if (this.vehicleManager) {
+        const explodedCars = this.vehicleManager.damageCarsInRadius(
+          hit.position,
+          8.5,
+          hit.damage * 1.25,
+          hit.shooterId
+        );
+        explodedCars.forEach((c) => this.handleCarExplosion(c, hit.shooterId));
+      }
+
+      // [Bug #7] Splash damage & upward blast launch on player
       const playerCenter = this.playerPos.clone().add(new THREE.Vector3(0, 0.9, 0));
       const distToPlayer = Math.min(
         hit.position.distanceTo(this.playerPos),
         hit.position.distanceTo(playerCenter)
       );
-      if (this.isPlayerAlive && distToPlayer < 6.5 && !isPrepPhase && !isRoundOver) {
+      if (this.isPlayerAlive && distToPlayer < 6.8 && !isPrepPhase && !isRoundOver) {
+        const falloff = 1 - distToPlayer / 6.8;
+        const pushDir = playerCenter.clone().sub(hit.position);
+        pushDir.y = 0;
+        if (pushDir.lengthSq() > 1e-4) pushDir.normalize();
+        else pushDir.set(0, 0, 1);
+        this.playerVel.x = pushDir.x * (4 + falloff * 10);
+        this.playerVel.z = pushDir.z * (4 + falloff * 10);
+        this.playerVel.y = Math.max(this.playerVel.y, 11.5 + falloff * 5.5);
+        this.isGrounded = false;
+        this.playerLaunchTimer = Math.max(this.playerLaunchTimer, 0.58);
+
         const isFriendlyBotRocket = isTeamBased && attackerBot?.team === 'ally';
         if (!isFriendlyBotRocket) {
-          const falloff = 1 - distToPlayer / 6.5;
           let splashDmg = Math.round(hit.damage * falloff);
           if (isPlayerRocket) {
-            // Self-splash disengaja untuk risiko tembakan jarak dekat, dibatasi agar tidak mematikan diri secara berlebihan
             splashDmg = Math.min(35, Math.round(splashDmg * 0.35));
           }
           if (splashDmg > 0) {
@@ -2023,14 +2825,22 @@ export class GameEngine {
 
         const botCenter = b.position.clone().add(new THREE.Vector3(0, 0.9, 0));
         const dist = Math.min(hit.position.distanceTo(b.position), hit.position.distanceTo(botCenter));
-        if (dist < 6.5) {
-          const falloff = 1 - dist / 6.5;
+        if (dist < 6.8) {
+          const falloff = 1 - dist / 6.8;
           const splashDmg = Math.round(hit.damage * falloff);
           if (splashDmg <= 0) return;
 
           const dir = b.position.clone().sub(hit.position);
           if (dir.lengthSq() > 1e-6) dir.normalize();
           else dir.set(0, 1, 0);
+
+          // Launch bot upward from rocket blast!
+          b.velocity.x = dir.x * (4 + falloff * 11);
+          b.velocity.z = dir.z * (4 + falloff * 11);
+          b.velocity.y = 11.5 + falloff * 6.5;
+          b.isGrounded = false;
+          b.launchTimer = Math.max(b.launchTimer, 0.95);
+          b.hitFlinchTimer = Math.max(b.hitFlinchTimer, 0.35);
 
           if (isPlayerRocket) {
             playerRocketHitBot = true;
@@ -2056,6 +2866,13 @@ export class GameEngine {
         this.callbacks.onStatsUpdate({ ...this.stats });
       }
     });
+
+    // 4a-ii. Update explosive burning cars (wreck flames, smoke plumes, hood warning fire & respawn)
+    this.vehicleManager?.update(
+      delta,
+      (pos) => this.vfx.spawnSmokePuff(pos),
+      (pos) => this.vfx.spawnRisingEmber(pos)
+    );
 
     // 4b. Sector Domination Objective & Round Timer Update
     if (this.sectorManager) {
@@ -2151,9 +2968,10 @@ export class GameEngine {
       rag.mesh.rotation.y += rag.angularVelocity.y * delta;
       rag.mesh.rotation.z += rag.angularVelocity.z * delta;
 
-      // Bounce off floor
-      if (rag.mesh.position.y < 0.1) {
-        rag.mesh.position.y = 0.1;
+      // Bounce off floor (or deep abyss floor on chasm maps)
+      const ragFloorY = this.abyssFloorY < 0 ? -59.5 : 0.1;
+      if (rag.mesh.position.y < ragFloorY) {
+        rag.mesh.position.y = ragFloorY;
         rag.velocity.y *= -0.35;
         rag.velocity.x *= 0.7;
         rag.velocity.z *= 0.7;
@@ -2217,6 +3035,10 @@ export class GameEngine {
     this.clearRagdolls();
     this.vfx.dispose();
     this.botManager.clear();
+    if (this.vehicleManager) {
+      this.vehicleManager.clear();
+      this.vehicleManager = null;
+    }
     if (this.sectorManager) {
       this.sectorManager.dispose();
       this.sectorManager = null;
@@ -2257,6 +3079,12 @@ export class GameEngine {
     });
     this.camera.remove(this.weaponRig);
     this.weaponModels = {};
+
+    if (this.envTexture) {
+      this.scene.environment = null;
+      this.envTexture.dispose();
+      this.envTexture = null;
+    }
 
     this.renderer.dispose();
   }

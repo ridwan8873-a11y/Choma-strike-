@@ -42,6 +42,8 @@ export interface BotEntity {
   isGrounded: boolean;
   animTime: number;
   respawnTimer: number;
+  hitFlinchTimer: number;
+  launchTimer: number;
 }
 
 export interface DominationSpawnOptions {
@@ -179,7 +181,7 @@ export class BotManager {
 
       const rig = createCharacterRig(color);
       const name = `${prefix}${BOT_NAMES[i % BOT_NAMES.length]}`;
-      const weapon = botWeapons[i % botWeapons.length];
+      const weapon = gameMode === 'sniper_duel' ? 'sniper' : botWeapons[i % botWeapons.length];
 
       rig.root.position.copy(spawnPos);
       this.scene.add(rig.root);
@@ -212,6 +214,8 @@ export class BotManager {
         isGrounded: true,
         animTime: Math.random() * 10,
         respawnTimer: 0,
+        hitFlinchTimer: 0,
+        launchTimer: 0,
       };
 
       this.bots.push(bot);
@@ -246,6 +250,8 @@ export class BotManager {
       bot.targetPos = null;
       bot.targetEntityId = null;
       bot.respawnTimer = 0;
+      bot.hitFlinchTimer = 0;
+      bot.launchTimer = 0;
       bot.fireCooldown = 1.0 + Math.random() * 0.8;
     });
   }
@@ -257,7 +263,7 @@ export class BotManager {
   ): { id: string; pos: THREE.Vector3; dist: number } | null {
     const eyeOrigin = bot.position.clone().add(new THREE.Vector3(0, 1.5, 0));
     let bestTarget: { id: string; pos: THREE.Vector3; dist: number } | null = null;
-    let bestDist = 65;
+    let bestDist = this.gameMode === 'sniper_duel' ? 140 : 65;
 
     if (
       this.gameMode === 'team' ||
@@ -290,7 +296,7 @@ export class BotManager {
       return bestTarget;
     }
 
-    if (this.gameMode === 'ffa') {
+    if (this.gameMode === 'ffa' || this.gameMode === 'sniper_duel') {
       if (canTargetPlayer) {
         const distToPlayer = bot.position.distanceTo(playerPosition);
         if (distToPlayer < bestDist) {
@@ -408,6 +414,8 @@ export class BotManager {
       bot.fireCooldown -= delta;
       bot.stateTimer -= delta;
       bot.strafeTimer -= delta;
+      if (bot.hitFlinchTimer > 0) bot.hitFlinchTimer = Math.max(0, bot.hitFlinchTimer - delta);
+      if (bot.launchTimer > 0) bot.launchTimer = Math.max(0, bot.launchTimer - delta);
 
       if (bot.strafeTimer <= 0) {
         bot.strafeDir = Math.random() > 0.5 ? 1 : -1;
@@ -506,7 +514,7 @@ export class BotManager {
         moveDir.addScaledVector(forward, forwardWeight);
         moveDir.addScaledVector(right, bot.strafeDir * 0.9);
 
-        if (bot.fireCooldown <= 0) {
+        if (bot.fireCooldown <= 0 && bot.launchTimer <= 0) {
           const cfg = WEAPON_CONFIGS[bot.weapon];
           bot.fireCooldown = (1 / cfg.fireRate) * 2.4 + 0.3 + Math.random() * 0.4;
 
@@ -557,11 +565,18 @@ export class BotManager {
       }
 
       const moveSpeed = bot.state === 'flee' ? 8.0 : bot.state === 'objective' ? 6.8 : 6.2;
-      bot.velocity.x = moveDir.x * moveSpeed;
-      bot.velocity.z = moveDir.z * moveSpeed;
+      if (bot.launchTimer > 0) {
+        // Preserve explosion knockback trajectory with light air drag
+        const airDrag = Math.max(0, 1 - delta * 1.15);
+        bot.velocity.x *= airDrag;
+        bot.velocity.z *= airDrag;
+      } else {
+        bot.velocity.x = moveDir.x * moveSpeed;
+        bot.velocity.z = moveDir.z * moveSpeed;
 
-      if (bot.isGrounded && Math.random() < 0.008) {
-        bot.velocity.y = 9.5;
+        if (bot.isGrounded && Math.random() < 0.008) {
+          bot.velocity.y = 9.5;
+        }
       }
 
       const physRes = this.physics.moveEntity(
@@ -576,6 +591,16 @@ export class BotManager {
       bot.position.copy(physRes.newPosition);
       bot.velocity.copy(physRes.newVelocity);
       bot.isGrounded = physRes.isGrounded;
+      if (bot.isGrounded && bot.launchTimer > 0 && bot.launchTimer < 0.75) {
+        bot.launchTimer = 0;
+      }
+
+      if (bot.position.y < -12) {
+        bot.isAlive = false;
+        bot.rig.root.visible = false;
+        bot.respawnTimer = 2.5;
+        continue;
+      }
 
       if (physRes.jumpPadHit) {
         bot.velocity.y = physRes.jumpPadHit.jumpPower || 18;
@@ -585,7 +610,16 @@ export class BotManager {
       bot.rig.root.rotation.y = bot.yaw;
 
       const horizSpeed = Math.hypot(bot.velocity.x, bot.velocity.z);
-      updateCharacterAnimation(bot.rig, horizSpeed, bot.isGrounded, bot.pitch, bot.animTime);
+      const hitFlinch = Math.min(1, bot.hitFlinchTimer / 0.26);
+      updateCharacterAnimation(
+        bot.rig,
+        horizSpeed,
+        bot.isGrounded,
+        bot.pitch,
+        bot.animTime,
+        hitFlinch,
+        bot.launchTimer > 0
+      );
     }
   }
 
@@ -615,6 +649,8 @@ export class BotManager {
         ? 'objective'
         : 'patrol';
     bot.stateTimer = 1.2;
+    bot.hitFlinchTimer = 0;
+    bot.launchTimer = 0;
     bot.fireCooldown = 1.0 + Math.random() * 1.0;
   }
 
