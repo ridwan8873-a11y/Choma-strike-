@@ -1,6 +1,6 @@
 {
   "appId": "com.chromastrike.fps",
-  "appName": "STRIKE ARENA",
+  "appName": "Chroma Strike 3D",
   "webDir": "dist",
   "bundledWebRuntime": false,
   "server": {

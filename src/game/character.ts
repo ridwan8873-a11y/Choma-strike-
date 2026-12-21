@@ -17,6 +17,7 @@ export interface CharacterRig {
   hitMeshes: THREE.Mesh[];
   legendaryWeapon?: THREE.Group;
   legendaryWeaponType?: 'awp' | 'rifle' | 'pistol' | 'shotgun' | 'rocket';
+  prismWeapon?: THREE.Group;
 }
 
 export interface RagdollPart {
@@ -36,7 +37,7 @@ export function createCharacterRig(
   hasPrismSkin: boolean = false,
   hasLegendaryAwp: boolean = false,
   hasLegendaryRifle: boolean = false,
-  showcaseWeapon: 'awp' | 'rifle' | 'pistol' | 'shotgun' | 'rocket' = 'rifle',
+  showcaseWeapon: 'awp' | 'rifle' | 'pistol' | 'shotgun' | 'rocket' | 'prism' | 'default' = 'rifle',
   hasLegendaryPistol: boolean = false,
   hasLegendaryShotgun: boolean = false,
   hasLegendaryRocket: boolean = false,
@@ -440,8 +441,8 @@ export function createCharacterRig(
   hitMeshes.push(rightLegMesh);
 
   // Default weapon on character
-  if (forcePlainRifle) {
-    const plainWep = createWeaponModel('rifle', hasPrismSkin, false, false, false, false, false);
+  if (forcePlainRifle || showcaseWeapon === 'default') {
+    const plainWep = createWeaponModel('rifle', false, false, false, false, false, false);
     plainWep.scale.setScalar(0.88);
     weaponHolder.add(plainWep);
     return {
@@ -457,6 +458,27 @@ export function createCharacterRig(
       color,
       skinId,
       hitMeshes,
+    };
+  }
+
+  if (showcaseWeapon === 'prism' && hasPrismSkin) {
+    const prismWep = createWeaponModel('rifle', true, false, false, false, false, false);
+    prismWep.scale.setScalar(0.94);
+    weaponHolder.add(prismWep);
+    return {
+      root,
+      torso: torsoGroup,
+      head: headMesh,
+      visor: visorMesh,
+      leftArm,
+      rightArm,
+      leftLeg,
+      rightLeg,
+      weaponHolder,
+      color,
+      skinId,
+      hitMeshes,
+      prismWeapon: prismWep,
     };
   }
 
@@ -503,9 +525,12 @@ export function createCharacterRig(
             ? 0.78
             : showRifleLeg
               ? 0.96
-              : 0.85
+              : 0.9
   );
   weaponHolder.add(defaultWep);
+
+  const hasAnyLeg =
+    showRocketLeg || showShotgunLeg || showPistolLeg || showRifleLeg || showAwpLeg;
 
   return {
     root,
@@ -520,10 +545,7 @@ export function createCharacterRig(
     color,
     skinId,
     hitMeshes,
-    legendaryWeapon:
-      showRocketLeg || showShotgunLeg || showPistolLeg || showRifleLeg || showAwpLeg
-        ? defaultWep
-        : undefined,
+    legendaryWeapon: hasAnyLeg ? defaultWep : undefined,
     legendaryWeaponType: showRocketLeg
       ? 'rocket'
       : showShotgunLeg
@@ -535,6 +557,7 @@ export function createCharacterRig(
             : showAwpLeg
               ? 'awp'
               : undefined,
+    prismWeapon: !hasAnyLeg && hasPrismSkin ? defaultWep : undefined,
   };
 }
 

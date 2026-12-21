@@ -19,10 +19,10 @@ html, body, #root {
 
 /* Safe-area padding helper for Android notches, rounded corners & navigation bars */
 .safe-screen-pad {
-  padding-top: max(0.65rem, env(safe-area-inset-top));
-  padding-right: max(0.85rem, env(safe-area-inset-right));
-  padding-bottom: max(0.65rem, env(safe-area-inset-bottom));
-  padding-left: max(0.85rem, env(safe-area-inset-left));
+  padding-top: max(0.5rem, env(safe-area-inset-top));
+  padding-right: max(0.9rem, env(safe-area-inset-right));
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+  padding-left: max(0.9rem, env(safe-area-inset-left));
 }
 
 @media (min-width: 640px) and (min-height: 521px) {

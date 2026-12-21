@@ -29,7 +29,7 @@ interface Lobby3DBackgroundProps {
   hasLegendaryPistol?: boolean;
   hasLegendaryShotgun?: boolean;
   hasLegendaryRocket?: boolean;
-  showcaseWeapon?: 'awp' | 'rifle' | 'pistol' | 'shotgun' | 'rocket';
+  showcaseWeapon?: 'awp' | 'rifle' | 'pistol' | 'shotgun' | 'rocket' | 'prism' | 'default';
 }
 
 /**
@@ -49,21 +49,26 @@ export const Lobby3DBackground: React.FC<Lobby3DBackgroundProps> = ({
   hasLegendaryPistol = false,
   hasLegendaryShotgun = false,
   hasLegendaryRocket = false,
-  showcaseWeapon = 'rocket',
+  showcaseWeapon = 'rifle',
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const rigRef = useRef<ReturnType<typeof createCharacterRig> | null>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
   const characterMountRef = useRef<THREE.Group | null>(null);
   const interactiveRef = useRef<boolean>(interactive);
+  const isPrismShowcase = showcaseActive && showcaseWeapon === 'prism' && hasPrismSkin;
   const hasAnyLegendary =
     showcaseActive &&
+    showcaseWeapon !== 'default' &&
+    showcaseWeapon !== 'prism' &&
     (hasLegendaryAwp ||
       hasLegendaryRifle ||
       hasLegendaryPistol ||
       hasLegendaryShotgun ||
       hasLegendaryRocket);
+  const hasAnyStageEffect = hasAnyLegendary || isPrismShowcase;
   const legendaryFlagRef = useRef<boolean>(hasAnyLegendary);
+  const prismFlagRef = useRef<boolean>(isPrismShowcase);
   const legendaryStageRef = useRef<THREE.Group | null>(null);
   const legendaryAuraLightRef = useRef<THREE.PointLight | null>(null);
   const cycleTimeRef = useRef<number>(0);
@@ -85,6 +90,7 @@ export const Lobby3DBackground: React.FC<Lobby3DBackgroundProps> = ({
   }, [
     showcaseActive,
     showcaseWeapon,
+    hasPrismSkin,
     hasLegendaryAwp,
     hasLegendaryRifle,
     hasLegendaryPistol,
@@ -94,11 +100,12 @@ export const Lobby3DBackground: React.FC<Lobby3DBackgroundProps> = ({
 
   useEffect(() => {
     legendaryFlagRef.current = hasAnyLegendary;
-    if (legendaryStageRef.current) legendaryStageRef.current.visible = hasAnyLegendary;
+    prismFlagRef.current = isPrismShowcase;
+    if (legendaryStageRef.current) legendaryStageRef.current.visible = hasAnyStageEffect;
     if (legendaryAuraLightRef.current) {
-      legendaryAuraLightRef.current.intensity = hasAnyLegendary ? 1.4 : 0;
+      legendaryAuraLightRef.current.intensity = hasAnyStageEffect ? 1.4 : 0;
     }
-  }, [hasAnyLegendary]);
+  }, [hasAnyLegendary, isPrismShowcase, hasAnyStageEffect]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -304,10 +311,10 @@ export const Lobby3DBackground: React.FC<Lobby3DBackgroundProps> = ({
     mount.add(rig.root);
     rigRef.current = rig;
 
-    // === EPIC LEGENDARY WEAPON LOBBY SHOWCASE STAGE ===
+    // === EPIC & LEGENDARY WEAPON LOBBY SHOWCASE STAGE ===
     const legendaryStage = new THREE.Group();
     legendaryStage.position.set(0.0, 0.05, 0.55);
-    legendaryStage.visible = hasAnyLegendary;
+    legendaryStage.visible = hasAnyStageEffect;
     scene.add(legendaryStage);
     legendaryStageRef.current = legendaryStage;
 
@@ -396,7 +403,7 @@ export const Lobby3DBackground: React.FC<Lobby3DBackgroundProps> = ({
     }
 
     // Dynamic shifting PointLight with restrained intensity so armor stays richly saturated
-    const legLight = new THREE.PointLight(0xf97316, hasAnyLegendary ? 1.4 : 0, 7.5);
+    const legLight = new THREE.PointLight(0xf97316, hasAnyStageEffect ? 1.4 : 0, 7.5);
     legLight.position.set(0.6, 1.9, 1.8);
     scene.add(legLight);
     legendaryAuraLightRef.current = legLight;
@@ -1532,6 +1539,86 @@ export const Lobby3DBackground: React.FC<Lobby3DBackgroundProps> = ({
             lobbyRocketActive = false;
             lobbyRocketGroup.visible = false;
           }
+        } else if (prismFlagRef.current && rigRef.current.prismWeapon) {
+          // EPIC PRISM PULSE-4 SHOWCASE: Neon spectrum aura + smooth floating crystal swirl
+          const prismA = legColorA;
+          const prismB = legColorC;
+          const prismC = singularityColorA;
+          const phase = (t * 1.15) % 3;
+          if (phase < 1) legTemp.lerpColors(prismA, prismB, phase);
+          else if (phase < 2) legTemp.lerpColors(prismB, prismC, phase - 1);
+          else legTemp.lerpColors(prismC, prismA, phase - 2);
+
+          const pulse = 0.55 + Math.sin(t * 2.6) * 0.18;
+          const hoverX = Math.sin(t * 1.4) * 0.12;
+          const hoverY = 1.06 + Math.sin(t * 2.5) * 0.08;
+          const hoverZ = 0.34 + Math.cos(t * 1.8) * 0.05;
+
+          updateLobbyCharacterPose(rigRef.current, t, 0.25, 0, hoverX, 'rifle');
+          rigRef.current.weaponHolder.position.set(hoverX, hoverY, hoverZ);
+          rigRef.current.weaponHolder.rotation.set(
+            -0.2 + Math.sin(t * 2.0) * 0.06,
+            -Math.PI * 0.52 + Math.sin(t * 1.2) * 0.16,
+            Math.cos(t * 1.9) * 0.06
+          );
+          rigRef.current.root.rotation.y = Math.sin(t * 0.7) * 0.14;
+
+          floorRingOuter.rotation.y += dt * 1.8;
+          floorRingInner.rotation.y -= dt * 2.6;
+          floorRingInner.scale.set(1 + pulse * 0.1, 1, 1 + pulse * 0.1);
+          floorRingOuterMat.color.copy(legTemp);
+          floorRingInnerMat.color.copy(prismB).lerp(prismA, 0.4);
+
+          shoulderHalo.rotation.z += dt * 1.6;
+          shoulderHaloInner.rotation.z -= dt * 2.4;
+          shoulderHalo.scale.setScalar(1.0 + pulse * 0.18);
+          shoulderHaloInner.scale.setScalar(1.0 + pulse * 0.18);
+          shoulderHaloMat.color.copy(legTemp);
+
+          emberMatA.color.copy(prismA);
+          emberMatB.color.copy(prismC);
+          chargePillar.rotation.y += dt * 1.0;
+          chargePillarMat.color.copy(legTemp);
+          chargePillarMat.opacity = 0.08 + Math.sin(t * 3.0) * 0.04;
+
+          legLight.color.copy(legTemp);
+          legLight.intensity = 1.25 + pulse * 0.55;
+
+          rigRef.current.weaponHolder.getWorldPosition(wepWorldTmp);
+          trackerRing.position.set(wepWorldTmp.x, 0.15, wepWorldTmp.z);
+          trackerRing.scale.setScalar(0.95 + Math.sin(t * 4) * 0.08);
+          trackerRingMat.color.copy(legTemp);
+          trackerRingMat.opacity = 0.55;
+          tetherBeam.visible = false;
+
+          companionShards.forEach((sh, i) => {
+            sh.visible = true;
+            const ang = t * (2.4 + i * 0.35) + (i / 3) * Math.PI * 2;
+            const sr = 0.58;
+            sh.position.set(
+              wepWorldTmp.x + Math.cos(ang) * sr,
+              wepWorldTmp.y + Math.sin(ang * 1.3 + i) * 0.22,
+              wepWorldTmp.z + Math.sin(ang) * sr
+            );
+            sh.rotation.x += dt * 4.0;
+            sh.rotation.y += dt * 5.0;
+            sh.scale.setScalar(0.75);
+          });
+
+          vortexEmbers.forEach((em) => {
+            em.angle += dt * em.speed * 1.35;
+            em.height += dt * 1.35;
+            if (em.height > 4.0) em.height = 0.08;
+            const r = em.rad * (0.92 + Math.sin(t * 2 + em.angle) * 0.12);
+            em.mesh.position.set(Math.cos(em.angle) * r, em.height, Math.sin(em.angle) * r);
+            em.mesh.rotation.x += dt * 3.8;
+            em.mesh.rotation.y += dt * 4.8;
+            em.mesh.scale.setScalar(0.6 + (1 - em.height / 4.0) * 0.55);
+          });
+
+          dischargeGroup.visible = false;
+          lobbyRocketGroup.visible = false;
+          lobbyRocketActive = false;
         } else {
           updateLobbyCharacterPose(rigRef.current, t, 0, 0, 0);
           rigRef.current.root.rotation.y = Math.sin(t * 0.55) * 0.1;

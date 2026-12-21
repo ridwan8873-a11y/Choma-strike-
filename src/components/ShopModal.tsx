@@ -218,15 +218,15 @@ export const ShopModal: React.FC<ShopModalProps> = ({
 
       {/* TOP LOBBY HEADER STRIP (Matches Reference 2 Top Bar) */}
       <div className="flex items-center justify-between gap-2 shrink-0 mb-1.5 sm:mb-3 [@media(max-height:520px)]:mb-1 max-w-6xl w-full mx-auto">
-        <div className="inline-flex items-center gap-2 bg-[#1e3a6d]/95 border-2 border-white/25 rounded-2xl px-3 py-1 [@media(max-height:520px)]:px-2.5 [@media(max-height:520px)]:py-0.5 [@media(max-height:520px)]:rounded-xl shadow-[0_4px_0_rgba(15,23,42,0.55)] -skew-x-6">
+        <div className="inline-flex items-center gap-2 bg-[#1e3a6d]/95 border-2 border-white/25 rounded-2xl px-3.5 py-1.5 shadow-[0_4px_0_rgba(15,23,42,0.55)] -skew-x-6">
           <div className="skew-x-6 flex items-center gap-2">
-            <Crown className="w-5 h-5 sm:w-6 sm:h-6 [@media(max-height:520px)]:w-4 [@media(max-height:520px)]:h-4 text-[#facc15] fill-[#facc15] drop-shadow" />
+            <Crown className="w-5 h-5 sm:w-6 sm:h-6 text-[#facc15] fill-[#facc15] drop-shadow" />
             <div className="leading-none">
-              <div className="text-xs sm:text-base [@media(max-height:520px)]:text-[11px] font-black uppercase tracking-tight text-white">
-                STRIKE
+              <div className="text-xs sm:text-base font-black uppercase tracking-tight text-white">
+                CHROMA
               </div>
-              <div className="text-[11px] sm:text-sm [@media(max-height:520px)]:text-[10px] font-black uppercase tracking-wider text-white -mt-0.5">
-                ARENA
+              <div className="text-[11px] sm:text-sm font-black uppercase tracking-wider text-[#fde047] -mt-0.5">
+                STRIKE 3D
               </div>
             </div>
           </div>

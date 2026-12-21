@@ -213,7 +213,7 @@ function createInitialState(): EventState {
     equippedLegendaryRocket: true,
     ownedShopItems: ['skin_default', 'wep_pulse4_default'],
     equippedCharacterSkin: 'default',
-    equippedShopWeaponId: 'wep_pulse4_default',
+    equippedShopWeaponId: 'wep_rifle_inferno',
     seenShopItems: ['skin_default', 'wep_pulse4_default'],
   };
 }
@@ -389,12 +389,29 @@ export function toggleColorKingEquip(): EventState {
   return next;
 }
 
+function resolveFallbackWeaponId(state: EventState): string {
+  if (state.equippedLegendaryRifle) return 'wep_rifle_inferno';
+  if (state.equippedLegendaryAwp) return 'wep_awp_sovereign';
+  if (state.equippedLegendaryPistol) return 'wep_pistol_venom';
+  if (state.equippedLegendaryShotgun) return 'wep_shotgun_frost';
+  if (state.equippedLegendaryRocket) return 'wep_rocket_singularity';
+  if (state.equippedPrismSkin) return 'wep_prism_pulse4';
+  return 'wep_pulse4_default';
+}
+
 export function togglePrismSkinEquip(): EventState {
   const current = loadEventState();
   if (!current.unlockedPrismSkin) return current;
+  const nextVal = !current.equippedPrismSkin;
   const next: EventState = {
     ...current,
-    equippedPrismSkin: !current.equippedPrismSkin,
+    equippedPrismSkin: nextVal,
+    equippedLegendaryRifle: nextVal ? false : current.equippedLegendaryRifle,
+    equippedShopWeaponId: nextVal
+      ? 'wep_prism_pulse4'
+      : current.equippedShopWeaponId === 'wep_prism_pulse4'
+        ? resolveFallbackWeaponId({ ...current, equippedPrismSkin: false })
+        : current.equippedShopWeaponId,
   };
   saveEventState(next);
   return next;
@@ -403,9 +420,15 @@ export function togglePrismSkinEquip(): EventState {
 export function toggleLegendaryAwpEquip(): EventState {
   const current = loadEventState();
   if (!current.unlockedLegendaryAwp) return current;
+  const nextVal = !current.equippedLegendaryAwp;
   const next: EventState = {
     ...current,
-    equippedLegendaryAwp: !current.equippedLegendaryAwp,
+    equippedLegendaryAwp: nextVal,
+    equippedShopWeaponId: nextVal
+      ? 'wep_awp_sovereign'
+      : current.equippedShopWeaponId === 'wep_awp_sovereign'
+        ? resolveFallbackWeaponId({ ...current, equippedLegendaryAwp: false })
+        : current.equippedShopWeaponId,
   };
   saveEventState(next);
   return next;
@@ -414,9 +437,16 @@ export function toggleLegendaryAwpEquip(): EventState {
 export function toggleLegendaryRifleEquip(): EventState {
   const current = loadEventState();
   if (!current.unlockedLegendaryRifle) return current;
+  const nextVal = !current.equippedLegendaryRifle;
   const next: EventState = {
     ...current,
-    equippedLegendaryRifle: !current.equippedLegendaryRifle,
+    equippedLegendaryRifle: nextVal,
+    equippedPrismSkin: nextVal ? false : current.equippedPrismSkin,
+    equippedShopWeaponId: nextVal
+      ? 'wep_rifle_inferno'
+      : current.equippedShopWeaponId === 'wep_rifle_inferno'
+        ? resolveFallbackWeaponId({ ...current, equippedLegendaryRifle: false })
+        : current.equippedShopWeaponId,
   };
   saveEventState(next);
   return next;
@@ -425,9 +455,15 @@ export function toggleLegendaryRifleEquip(): EventState {
 export function toggleLegendaryPistolEquip(): EventState {
   const current = loadEventState();
   if (!current.unlockedLegendaryPistol) return current;
+  const nextVal = !current.equippedLegendaryPistol;
   const next: EventState = {
     ...current,
-    equippedLegendaryPistol: !current.equippedLegendaryPistol,
+    equippedLegendaryPistol: nextVal,
+    equippedShopWeaponId: nextVal
+      ? 'wep_pistol_venom'
+      : current.equippedShopWeaponId === 'wep_pistol_venom'
+        ? resolveFallbackWeaponId({ ...current, equippedLegendaryPistol: false })
+        : current.equippedShopWeaponId,
   };
   saveEventState(next);
   return next;
@@ -436,9 +472,15 @@ export function toggleLegendaryPistolEquip(): EventState {
 export function toggleLegendaryShotgunEquip(): EventState {
   const current = loadEventState();
   if (!current.unlockedLegendaryShotgun) return current;
+  const nextVal = !current.equippedLegendaryShotgun;
   const next: EventState = {
     ...current,
-    equippedLegendaryShotgun: !current.equippedLegendaryShotgun,
+    equippedLegendaryShotgun: nextVal,
+    equippedShopWeaponId: nextVal
+      ? 'wep_shotgun_frost'
+      : current.equippedShopWeaponId === 'wep_shotgun_frost'
+        ? resolveFallbackWeaponId({ ...current, equippedLegendaryShotgun: false })
+        : current.equippedShopWeaponId,
   };
   saveEventState(next);
   return next;
@@ -447,9 +489,15 @@ export function toggleLegendaryShotgunEquip(): EventState {
 export function toggleLegendaryRocketEquip(): EventState {
   const current = loadEventState();
   if (!current.unlockedLegendaryRocket) return current;
+  const nextVal = !current.equippedLegendaryRocket;
   const next: EventState = {
     ...current,
-    equippedLegendaryRocket: !current.equippedLegendaryRocket,
+    equippedLegendaryRocket: nextVal,
+    equippedShopWeaponId: nextVal
+      ? 'wep_rocket_singularity'
+      : current.equippedShopWeaponId === 'wep_rocket_singularity'
+        ? resolveFallbackWeaponId({ ...current, equippedLegendaryRocket: false })
+        : current.equippedShopWeaponId,
   };
   saveEventState(next);
   return next;

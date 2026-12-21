@@ -1,4 +1,4 @@
-name: Build Android APK (STRIKE ARENA)
+name: Build Android APK (Chroma Strike 3D)
 
 on:
   push:
@@ -215,7 +215,7 @@ jobs:
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: StrikeArena-Android-APK
+          name: ChromaStrike3D-Android-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
