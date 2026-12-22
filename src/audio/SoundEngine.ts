@@ -6,8 +6,17 @@
 class SoundEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
+  private musicGain: GainNode | null = null;
+  private sfxGain: GainNode | null = null;
+  private weaponGain: GainNode | null = null;
+  private uiGain: GainNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
   private volume: number = 0.7;
+  private musicVolume: number = 0.65;
+  private sfxVolume: number = 0.85;
+  private weaponVolume: number = 0.9;
+  private uiVolume: number = 0.8;
+  private isMuted: boolean = false;
   private initialized: boolean = false;
 
   public init(): void {
@@ -19,8 +28,25 @@ class SoundEngine {
       if (!AudioCtxClass) return;
       this.ctx = new AudioCtxClass();
       this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.setValueAtTime(this.volume, this.ctx.currentTime);
+      this.masterGain.gain.setValueAtTime(this.isMuted ? 0 : this.volume, this.ctx.currentTime);
       this.masterGain.connect(this.ctx.destination);
+
+      this.musicGain = this.ctx.createGain();
+      this.musicGain.gain.setValueAtTime(this.musicVolume, this.ctx.currentTime);
+      this.musicGain.connect(this.masterGain);
+
+      this.sfxGain = this.ctx.createGain();
+      this.sfxGain.gain.setValueAtTime(this.sfxVolume, this.ctx.currentTime);
+      this.sfxGain.connect(this.masterGain);
+
+      this.weaponGain = this.ctx.createGain();
+      this.weaponGain.gain.setValueAtTime(this.weaponVolume, this.ctx.currentTime);
+      this.weaponGain.connect(this.masterGain);
+
+      this.uiGain = this.ctx.createGain();
+      this.uiGain.gain.setValueAtTime(this.uiVolume, this.ctx.currentTime);
+      this.uiGain.connect(this.masterGain);
+
       this.noiseBuffer = this.createSharedNoiseBuffer(1.0);
       this.initialized = true;
     } catch {
@@ -41,11 +67,60 @@ class SoundEngine {
     this.volume = Math.max(0, Math.min(1, volume));
     if (this.masterGain && this.ctx && this.ctx.state !== 'closed') {
       try {
-        this.masterGain.gain.setValueAtTime(this.volume, this.ctx.currentTime);
+        this.masterGain.gain.setValueAtTime(
+          this.isMuted ? 0 : this.volume,
+          this.ctx.currentTime
+        );
       } catch {
         // Ignored
       }
     }
+  }
+
+  public setAudioSettings(cfg: {
+    masterVolume: number;
+    musicVolume?: number;
+    sfxVolume?: number;
+    weaponVolume?: number;
+    uiVolume?: number;
+    isMuted?: boolean;
+  }): void {
+    this.volume = Math.max(0, Math.min(1, cfg.masterVolume));
+    if (cfg.musicVolume !== undefined) {
+      this.musicVolume = Math.max(0, Math.min(1, cfg.musicVolume));
+    }
+    if (cfg.sfxVolume !== undefined) {
+      this.sfxVolume = Math.max(0, Math.min(1, cfg.sfxVolume));
+    }
+    if (cfg.weaponVolume !== undefined) {
+      this.weaponVolume = Math.max(0, Math.min(1, cfg.weaponVolume));
+    }
+    if (cfg.uiVolume !== undefined) {
+      this.uiVolume = Math.max(0, Math.min(1, cfg.uiVolume));
+    }
+    if (cfg.isMuted !== undefined) {
+      this.isMuted = cfg.isMuted;
+    }
+
+    if (this.ctx && this.ctx.state !== 'closed') {
+      const t = this.ctx.currentTime;
+      try {
+        this.masterGain?.gain.setValueAtTime(this.isMuted ? 0 : this.volume, t);
+        this.musicGain?.gain.setValueAtTime(this.musicVolume, t);
+        this.sfxGain?.gain.setValueAtTime(this.sfxVolume, t);
+        this.weaponGain?.gain.setValueAtTime(this.weaponVolume, t);
+        this.uiGain?.gain.setValueAtTime(this.uiVolume, t);
+      } catch {
+        // Ignored
+      }
+    }
+  }
+
+  private getBus(channel: 'music' | 'sfx' | 'weapon' | 'ui'): GainNode | null {
+    if (channel === 'music') return this.musicGain ?? this.masterGain;
+    if (channel === 'sfx') return this.sfxGain ?? this.masterGain;
+    if (channel === 'weapon') return this.weaponGain ?? this.masterGain;
+    return this.uiGain ?? this.masterGain;
   }
 
   private canPlay(): boolean {
@@ -78,10 +153,10 @@ class SoundEngine {
 
       noiseSource.connect(noiseFilter);
       noiseFilter.connect(noiseGain);
-      noiseGain.connect(this.masterGain);
+      noiseGain.connect(this.getBus("weapon")!);
 
       osc.connect(gain);
-      gain.connect(this.masterGain);
+      gain.connect(this.getBus("weapon")!);
 
       osc.start(t);
       osc.stop(t + 0.13);
@@ -116,10 +191,10 @@ class SoundEngine {
 
       noiseSource.connect(noiseFilter);
       noiseFilter.connect(noiseGain);
-      noiseGain.connect(this.masterGain);
+      noiseGain.connect(this.getBus("weapon")!);
 
       osc.connect(gain);
-      gain.connect(this.masterGain);
+      gain.connect(this.getBus("weapon")!);
 
       osc.start(t);
       osc.stop(t + 0.1);
@@ -142,7 +217,7 @@ class SoundEngine {
       subGain.gain.setValueAtTime(0.6, t);
       subGain.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
       subOsc.connect(subGain);
-      subGain.connect(this.masterGain);
+      subGain.connect(this.getBus("weapon")!);
 
       const noiseSource = this.ctx.createBufferSource();
       noiseSource.buffer = this.getNoiseBuffer();
@@ -156,7 +231,7 @@ class SoundEngine {
 
       noiseSource.connect(noiseFilter);
       noiseFilter.connect(noiseGain);
-      noiseGain.connect(this.masterGain);
+      noiseGain.connect(this.getBus("weapon")!);
 
       subOsc.start(t);
       subOsc.stop(t + 0.3);
@@ -180,7 +255,7 @@ class SoundEngine {
       gain.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
 
       osc.connect(gain);
-      gain.connect(this.masterGain);
+      gain.connect(this.getBus("weapon")!);
 
       const sub = this.ctx.createOscillator();
       const subGain = this.ctx.createGain();
@@ -191,7 +266,7 @@ class SoundEngine {
       subGain.gain.exponentialRampToValueAtTime(0.001, t + 0.4);
 
       sub.connect(subGain);
-      subGain.connect(this.masterGain);
+      subGain.connect(this.getBus("weapon")!);
 
       osc.start(t);
       osc.stop(t + 0.38);
@@ -216,7 +291,7 @@ class SoundEngine {
       subGain.gain.setValueAtTime(0.65, t);
       subGain.gain.exponentialRampToValueAtTime(0.001, t + 0.62);
       sub.connect(subGain);
-      subGain.connect(this.masterGain);
+      subGain.connect(this.getBus("weapon")!);
 
       // 2. Metallic Railgun Crack
       const crack = this.ctx.createOscillator();
@@ -227,7 +302,7 @@ class SoundEngine {
       crackGain.gain.setValueAtTime(0.42, t);
       crackGain.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
       crack.connect(crackGain);
-      crackGain.connect(this.masterGain);
+      crackGain.connect(this.getBus("weapon")!);
 
       // 3. Astral Crystal Shimmer Tail (high harmonic fifth)
       const shimmerFreqs = [880, 1318.5, 1760];
@@ -242,7 +317,7 @@ class SoundEngine {
         chimeGain.gain.setValueAtTime(0.11, s);
         chimeGain.gain.exponentialRampToValueAtTime(0.001, s + 0.58);
         chime.connect(chimeGain);
-        chimeGain.connect(this.masterGain);
+        chimeGain.connect(this.getBus("weapon")!);
         chime.start(s);
         chime.stop(s + 0.6);
       });
@@ -259,7 +334,7 @@ class SoundEngine {
       nGain.gain.exponentialRampToValueAtTime(0.001, t + 0.38);
       noise.connect(filter);
       filter.connect(nGain);
-      nGain.connect(this.masterGain);
+      nGain.connect(this.getBus("weapon")!);
 
       sub.start(t);
       sub.stop(t + 0.64);
@@ -287,7 +362,7 @@ class SoundEngine {
         gain.gain.setValueAtTime(0.22, start);
         gain.gain.exponentialRampToValueAtTime(0.001, start + 0.55);
         osc.connect(gain);
-        gain.connect(this.masterGain);
+        gain.connect(this.getBus("sfx")!);
         osc.start(start);
         osc.stop(start + 0.58);
       });
@@ -308,7 +383,7 @@ class SoundEngine {
       gain.gain.setValueAtTime(0.09, t);
       gain.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
       osc.connect(gain);
-      gain.connect(this.masterGain);
+      gain.connect(this.getBus("weapon")!);
       osc.start(t);
       osc.stop(t + 0.24);
     } catch {
@@ -330,7 +405,7 @@ class SoundEngine {
       subGain.gain.setValueAtTime(0.32, t);
       subGain.gain.exponentialRampToValueAtTime(0.001, t + 0.13);
       sub.connect(subGain);
-      subGain.connect(this.masterGain);
+      subGain.connect(this.getBus("weapon")!);
 
       // 2. Metallic volcanic dragon sawtooth crack
       const crack = this.ctx.createOscillator();
@@ -341,7 +416,7 @@ class SoundEngine {
       crackGain.gain.setValueAtTime(0.14, t);
       crackGain.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
       crack.connect(crackGain);
-      crackGain.connect(this.masterGain);
+      crackGain.connect(this.getBus("weapon")!);
 
       // 3. Fiery roaring flame hiss
       const noise = this.ctx.createBufferSource();
@@ -356,7 +431,7 @@ class SoundEngine {
       nGain.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
       noise.connect(filter);
       filter.connect(nGain);
-      nGain.connect(this.masterGain);
+      nGain.connect(this.getBus("weapon")!);
 
       sub.start(t);
       sub.stop(t + 0.14);
@@ -386,7 +461,7 @@ class SoundEngine {
       lp.frequency.setValueAtTime(420, t);
       boom.connect(lp);
       lp.connect(bGain);
-      bGain.connect(this.masterGain);
+      bGain.connect(this.getBus("sfx")!);
       boom.start(t);
       boom.stop(t + 0.4);
 
@@ -402,7 +477,7 @@ class SoundEngine {
         gain.gain.setValueAtTime(0.18, start);
         gain.gain.exponentialRampToValueAtTime(0.001, start + 0.44);
         osc.connect(gain);
-        gain.connect(this.masterGain);
+        gain.connect(this.getBus("sfx")!);
         osc.start(start);
         osc.stop(start + 0.46);
       });
@@ -430,7 +505,7 @@ class SoundEngine {
         gain.gain.linearRampToValueAtTime(0.095, start + 0.04);
         gain.gain.exponentialRampToValueAtTime(0.001, start + 0.95);
         osc.connect(gain);
-        gain.connect(this.masterGain);
+        gain.connect(this.getBus("music")!);
         osc.start(start);
         osc.stop(start + 1.0);
       });
@@ -448,7 +523,7 @@ class SoundEngine {
       lp.frequency.setValueAtTime(900, t);
       pad.connect(lp);
       lp.connect(padGain);
-      padGain.connect(this.masterGain);
+      padGain.connect(this.getBus("music")!);
       pad.start(t);
       pad.stop(t + 2.25);
     } catch {
@@ -475,7 +550,7 @@ class SoundEngine {
       gain.gain.exponentialRampToValueAtTime(0.001, t + 1.25);
       osc.connect(gain);
       osc2.connect(gain);
-      gain.connect(this.masterGain);
+      gain.connect(this.getBus("music")!);
       osc.start(t);
       osc2.start(t);
       osc.stop(t + 1.3);
@@ -499,7 +574,7 @@ class SoundEngine {
       subGain.gain.setValueAtTime(0.28, t);
       subGain.gain.exponentialRampToValueAtTime(0.001, t + 0.6);
       sub.connect(subGain);
-      subGain.connect(this.masterGain);
+      subGain.connect(this.getBus("weapon")!);
       sub.start(t);
       sub.stop(t + 0.62);
 
@@ -513,7 +588,7 @@ class SoundEngine {
         gain.gain.setValueAtTime(0.09, t + i * 0.03);
         gain.gain.exponentialRampToValueAtTime(0.001, t + 0.95);
         osc.connect(gain);
-        gain.connect(this.masterGain);
+        gain.connect(this.getBus("weapon")!);
         osc.start(t + i * 0.03);
         osc.stop(t + 1.0);
       });
@@ -539,7 +614,7 @@ class SoundEngine {
       chordGain.gain.linearRampToValueAtTime(0.085, t + 0.08);
       chordGain.gain.exponentialRampToValueAtTime(0.001, t + 1.05);
       lp.connect(chordGain);
-      chordGain.connect(this.masterGain);
+      chordGain.connect(this.getBus("music")!);
 
       freqs.forEach((f) => {
         if (!this.ctx) return;
@@ -564,7 +639,7 @@ class SoundEngine {
       nGain.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
       noise.connect(bp);
       bp.connect(nGain);
-      nGain.connect(this.masterGain);
+      nGain.connect(this.getBus("music")!);
       noise.start(t, 0, 0.48);
     } catch {
       // Ignored
@@ -588,7 +663,7 @@ class SoundEngine {
         dg.gain.setValueAtTime(0.18, start);
         dg.gain.exponentialRampToValueAtTime(0.001, start + 0.18);
         drum.connect(dg);
-        dg.connect(this.masterGain);
+        dg.connect(this.getBus("music")!);
         drum.start(start);
         drum.stop(start + 0.2);
       });
@@ -607,7 +682,7 @@ class SoundEngine {
       ng.gain.exponentialRampToValueAtTime(0.001, t + 0.65);
       noise.connect(bp);
       bp.connect(ng);
-      ng.connect(this.masterGain);
+      ng.connect(this.getBus("music")!);
       noise.start(t, 0, 0.68);
     } catch {
       // Ignored
@@ -627,7 +702,7 @@ class SoundEngine {
       sg.gain.setValueAtTime(0.18, t);
       sg.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
       sub.connect(sg);
-      sg.connect(this.masterGain);
+      sg.connect(this.getBus("weapon")!);
       sub.start(t);
       sub.stop(t + 0.11);
 
@@ -642,7 +717,7 @@ class SoundEngine {
       ng.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
       noise.connect(bp);
       bp.connect(ng);
-      ng.connect(this.masterGain);
+      ng.connect(this.getBus("weapon")!);
       noise.start(t, 0, 0.12);
     } catch {
       // Ignored
@@ -671,7 +746,7 @@ class SoundEngine {
       zapGain.gain.exponentialRampToValueAtTime(0.001, t + 0.095);
       zap.connect(bp);
       bp.connect(zapGain);
-      zapGain.connect(this.masterGain);
+      zapGain.connect(this.getBus("weapon")!);
       zap.start(t);
       zap.stop(t + 0.1);
 
@@ -684,7 +759,7 @@ class SoundEngine {
       sg.gain.setValueAtTime(0.26, t);
       sg.gain.exponentialRampToValueAtTime(0.001, t + 0.085);
       sub.connect(sg);
-      sg.connect(this.masterGain);
+      sg.connect(this.getBus("weapon")!);
       sub.start(t);
       sub.stop(t + 0.09);
 
@@ -699,7 +774,7 @@ class SoundEngine {
       ng.gain.exponentialRampToValueAtTime(0.001, t + 0.075);
       noise.connect(hp);
       hp.connect(ng);
-      ng.connect(this.masterGain);
+      ng.connect(this.getBus("weapon")!);
       noise.start(t, 0, 0.085);
     } catch {
       // Ignored
@@ -726,7 +801,7 @@ class SoundEngine {
         g.gain.exponentialRampToValueAtTime(0.001, start + 0.36);
         osc.connect(lp);
         lp.connect(g);
-        g.connect(this.masterGain);
+        g.connect(this.getBus("sfx")!);
         osc.start(start);
         osc.stop(start + 0.38);
       });
@@ -757,7 +832,7 @@ class SoundEngine {
         g.gain.exponentialRampToValueAtTime(0.001, st + 0.26);
         osc.connect(lp);
         lp.connect(g);
-        g.connect(this.masterGain);
+        g.connect(this.getBus("music")!);
         osc.start(st);
         osc.stop(st + 0.28);
       });
@@ -777,7 +852,7 @@ class SoundEngine {
         ng.gain.exponentialRampToValueAtTime(0.001, st + 0.045);
         n.connect(bp);
         bp.connect(ng);
-        ng.connect(this.masterGain);
+        ng.connect(this.getBus("music")!);
         n.start(st, 0, 0.05);
       });
     } catch {
@@ -801,7 +876,7 @@ class SoundEngine {
         g.gain.setValueAtTime(0.085, st);
         g.gain.exponentialRampToValueAtTime(0.001, st + 0.16);
         osc.connect(g);
-        g.connect(this.masterGain);
+        g.connect(this.getBus("music")!);
         osc.start(st);
         osc.stop(st + 0.18);
       });
@@ -820,7 +895,7 @@ class SoundEngine {
       ng.gain.exponentialRampToValueAtTime(0.001, t + 0.38);
       noise.connect(bp);
       bp.connect(ng);
-      ng.connect(this.masterGain);
+      ng.connect(this.getBus("music")!);
       noise.start(t, 0, 0.4);
     } catch {
       // Ignored
@@ -845,7 +920,7 @@ class SoundEngine {
       g.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
       zap.connect(bp);
       bp.connect(g);
-      g.connect(this.masterGain);
+      g.connect(this.getBus("weapon")!);
       zap.start(t);
       zap.stop(t + 0.095);
 
@@ -859,7 +934,7 @@ class SoundEngine {
       ng.gain.exponentialRampToValueAtTime(0.001, t + 0.065);
       noise.connect(hp);
       hp.connect(ng);
-      ng.connect(this.masterGain);
+      ng.connect(this.getBus("weapon")!);
       noise.start(t, 0, 0.075);
     } catch {
       // Ignored
@@ -883,7 +958,7 @@ class SoundEngine {
       sg.gain.setValueAtTime(0.46, t);
       sg.gain.exponentialRampToValueAtTime(0.001, t + 0.38);
       sub.connect(sg);
-      sg.connect(this.masterGain);
+      sg.connect(this.getBus("weapon")!);
       sub.start(t);
       sub.stop(t + 0.4);
 
@@ -900,7 +975,7 @@ class SoundEngine {
       ng.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
       noise.connect(bp);
       bp.connect(ng);
-      ng.connect(this.masterGain);
+      ng.connect(this.getBus("weapon")!);
       noise.start(t, 0, 0.32);
 
       // 3. Glacial high crystal shimmer ping
@@ -912,7 +987,7 @@ class SoundEngine {
       cg.gain.setValueAtTime(0.11, t + 0.015);
       cg.gain.exponentialRampToValueAtTime(0.001, t + 0.21);
       crystal.connect(cg);
-      cg.connect(this.masterGain);
+      cg.connect(this.getBus("weapon")!);
       crystal.start(t + 0.015);
       crystal.stop(t + 0.23);
 
@@ -931,7 +1006,7 @@ class SoundEngine {
         pGain.gain.exponentialRampToValueAtTime(0.001, st + 0.065);
         pNoise.connect(pBp);
         pBp.connect(pGain);
-        pGain.connect(this.masterGain);
+        pGain.connect(this.getBus("weapon")!);
         pNoise.start(st, 0, 0.075);
       });
     } catch {
@@ -955,7 +1030,7 @@ class SoundEngine {
         g.gain.setValueAtTime(0.16, st);
         g.gain.exponentialRampToValueAtTime(0.001, st + 0.48);
         osc.connect(g);
-        g.connect(this.masterGain);
+        g.connect(this.getBus("sfx")!);
         osc.start(st);
         osc.stop(st + 0.5);
       });
@@ -971,7 +1046,7 @@ class SoundEngine {
       ng.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
       n.connect(hp);
       hp.connect(ng);
-      ng.connect(this.masterGain);
+      ng.connect(this.getBus("sfx")!);
       n.start(t, 0, 0.24);
     } catch {
       // Ignored
@@ -992,7 +1067,7 @@ class SoundEngine {
       sg.gain.setValueAtTime(0.24, t);
       sg.gain.exponentialRampToValueAtTime(0.001, t + 0.38);
       sub.connect(sg);
-      sg.connect(this.masterGain);
+      sg.connect(this.getBus("music")!);
       sub.start(t);
       sub.stop(t + 0.4);
 
@@ -1011,7 +1086,7 @@ class SoundEngine {
         ng.gain.exponentialRampToValueAtTime(0.001, st + 0.07);
         n.connect(bp);
         bp.connect(ng);
-        ng.connect(this.masterGain);
+        ng.connect(this.getBus("music")!);
         n.start(st, 0, 0.08);
       });
     } catch {
@@ -1036,7 +1111,7 @@ class SoundEngine {
         g.gain.linearRampToValueAtTime(0.085, st + 0.04);
         g.gain.exponentialRampToValueAtTime(0.001, st + 0.85);
         osc.connect(g);
-        g.connect(this.masterGain);
+        g.connect(this.getBus("music")!);
         osc.start(st);
         osc.stop(st + 0.9);
       });
@@ -1056,7 +1131,7 @@ class SoundEngine {
       ng.gain.exponentialRampToValueAtTime(0.001, t + 1.0);
       n.connect(bp);
       bp.connect(ng);
-      ng.connect(this.masterGain);
+      ng.connect(this.getBus("music")!);
       n.start(t, 0, 1.05);
     } catch {
       // Ignored
@@ -1076,7 +1151,7 @@ class SoundEngine {
       sg.gain.setValueAtTime(0.28, t);
       sg.gain.exponentialRampToValueAtTime(0.001, t + 0.26);
       sub.connect(sg);
-      sg.connect(this.masterGain);
+      sg.connect(this.getBus("weapon")!);
       sub.start(t);
       sub.stop(t + 0.28);
 
@@ -1091,7 +1166,7 @@ class SoundEngine {
       ng.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
       noise.connect(bp);
       bp.connect(ng);
-      ng.connect(this.masterGain);
+      ng.connect(this.getBus("weapon")!);
       noise.start(t, 0, 0.25);
 
       const chime = this.ctx.createOscillator();
@@ -1102,7 +1177,7 @@ class SoundEngine {
       cg.gain.setValueAtTime(0.075, t);
       cg.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
       chime.connect(cg);
-      cg.connect(this.masterGain);
+      cg.connect(this.getBus("weapon")!);
       chime.start(t);
       chime.stop(t + 0.19);
     } catch {
@@ -1124,7 +1199,7 @@ class SoundEngine {
       gain.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
 
       osc.connect(gain);
-      gain.connect(this.masterGain);
+      gain.connect(this.getBus("weapon")!);
       osc.start(t);
       osc.stop(t + 0.36);
     } catch {
@@ -1150,7 +1225,7 @@ class SoundEngine {
 
       noiseSource.connect(filter);
       filter.connect(gain);
-      gain.connect(this.masterGain);
+      gain.connect(this.getBus("sfx")!);
 
       noiseSource.start(t, 0, 0.6);
     } catch {
@@ -1176,7 +1251,7 @@ class SoundEngine {
       sg.gain.setValueAtTime(0.5, t);
       sg.gain.exponentialRampToValueAtTime(0.001, t + 0.38);
       sub.connect(sg);
-      sg.connect(this.masterGain);
+      sg.connect(this.getBus("weapon")!);
       sub.start(t);
       sub.stop(t + 0.4);
 
@@ -1195,7 +1270,7 @@ class SoundEngine {
       wg.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
       warp.connect(wf);
       wf.connect(wg);
-      wg.connect(this.masterGain);
+      wg.connect(this.getBus("weapon")!);
       warp.start(t);
       warp.stop(t + 0.36);
 
@@ -1211,7 +1286,7 @@ class SoundEngine {
       ng.gain.exponentialRampToValueAtTime(0.001, t + 0.34);
       noise.connect(bp);
       bp.connect(ng);
-      ng.connect(this.masterGain);
+      ng.connect(this.getBus("weapon")!);
       noise.start(t, 0, 0.36);
     } catch {
       // Ignored
@@ -1235,7 +1310,7 @@ class SoundEngine {
       sg.gain.setValueAtTime(0.82, t);
       sg.gain.exponentialRampToValueAtTime(0.001, t + 0.85);
       sub.connect(sg);
-      sg.connect(this.masterGain);
+      sg.connect(this.getBus("sfx")!);
       sub.start(t);
       sub.stop(t + 0.88);
 
@@ -1247,7 +1322,7 @@ class SoundEngine {
       cg.gain.setValueAtTime(0.26, t);
       cg.gain.exponentialRampToValueAtTime(0.001, t + 0.55);
       cosmicSweep.connect(cg);
-      cg.connect(this.masterGain);
+      cg.connect(this.getBus("sfx")!);
       cosmicSweep.start(t);
       cosmicSweep.stop(t + 0.56);
 
@@ -1262,7 +1337,7 @@ class SoundEngine {
       ng.gain.exponentialRampToValueAtTime(0.001, t + 0.85);
       noise.connect(lp);
       lp.connect(ng);
-      ng.connect(this.masterGain);
+      ng.connect(this.getBus("sfx")!);
       noise.start(t, 0, 0.86);
     } catch {
       // Ignored
@@ -1290,7 +1365,7 @@ class SoundEngine {
         gain.gain.setValueAtTime(0.16, start);
         gain.gain.exponentialRampToValueAtTime(0.001, start + 0.42);
         osc.connect(gain);
-        gain.connect(this.masterGain);
+        gain.connect(this.getBus("sfx")!);
         osc.start(start);
         osc.stop(start + 0.44);
       });
@@ -1303,7 +1378,7 @@ class SoundEngine {
       sg.gain.setValueAtTime(0.32, t);
       sg.gain.exponentialRampToValueAtTime(0.001, t + 0.36);
       sub.connect(sg);
-      sg.connect(this.masterGain);
+      sg.connect(this.getBus("sfx")!);
       sub.start(t);
       sub.stop(t + 0.38);
     } catch {
@@ -1324,7 +1399,7 @@ class SoundEngine {
       tg.gain.setValueAtTime(0.24, t);
       tg.gain.exponentialRampToValueAtTime(0.001, t + 0.26);
       thud.connect(tg);
-      tg.connect(this.masterGain);
+      tg.connect(this.getBus("music")!);
       thud.start(t);
       thud.stop(t + 0.28);
 
@@ -1339,7 +1414,7 @@ class SoundEngine {
         g.gain.linearRampToValueAtTime(0.07, t + 0.14);
         g.gain.exponentialRampToValueAtTime(0.001, t + 0.65);
         osc.connect(g);
-        g.connect(this.masterGain);
+        g.connect(this.getBus("music")!);
         osc.start(t);
         osc.stop(t + 0.68);
       });
@@ -1372,7 +1447,7 @@ class SoundEngine {
         g.gain.exponentialRampToValueAtTime(0.001, s + 1.05);
         osc.connect(f);
         f.connect(g);
-        g.connect(this.masterGain);
+        g.connect(this.getBus("music")!);
         osc.start(s);
         osc.stop(s + 1.08);
       });
@@ -1391,7 +1466,7 @@ class SoundEngine {
       ng.gain.exponentialRampToValueAtTime(0.001, t + 1.3);
       noise.connect(bp);
       bp.connect(ng);
-      ng.connect(this.masterGain);
+      ng.connect(this.getBus("music")!);
       noise.start(t, 0, 1.32);
     } catch {
       // Ignored
@@ -1418,7 +1493,7 @@ class SoundEngine {
       tg.gain.exponentialRampToValueAtTime(0.001, t + 0.92);
       turbine.connect(tf);
       tf.connect(tg);
-      tg.connect(this.masterGain);
+      tg.connect(this.getBus("music")!);
       turbine.start(t);
       turbine.stop(t + 0.95);
     } catch {
@@ -1439,7 +1514,7 @@ class SoundEngine {
       sg.gain.setValueAtTime(0.36, t);
       sg.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
       sub.connect(sg);
-      sg.connect(this.masterGain);
+      sg.connect(this.getBus("weapon")!);
       sub.start(t);
       sub.stop(t + 0.52);
 
@@ -1454,7 +1529,7 @@ class SoundEngine {
       ng.gain.exponentialRampToValueAtTime(0.001, t + 0.46);
       noise.connect(lp);
       lp.connect(ng);
-      ng.connect(this.masterGain);
+      ng.connect(this.getBus("weapon")!);
       noise.start(t, 0, 0.48);
 
       // Cosmic harmonic chime echo (C#6 -> G#5)
@@ -1468,7 +1543,7 @@ class SoundEngine {
         og.gain.setValueAtTime(0.08, s);
         og.gain.exponentialRampToValueAtTime(0.001, s + 0.32);
         osc.connect(og);
-        og.connect(this.masterGain);
+        og.connect(this.getBus("weapon")!);
         osc.start(s);
         osc.stop(s + 0.34);
       });
@@ -1491,7 +1566,7 @@ class SoundEngine {
       subGain.gain.setValueAtTime(0.85, t);
       subGain.gain.exponentialRampToValueAtTime(0.001, t + 1.0);
       sub.connect(subGain);
-      subGain.connect(this.masterGain);
+      subGain.connect(this.getBus("sfx")!);
 
       // Fiery roaring low-pass blast noise
       const noiseSource = this.ctx.createBufferSource();
@@ -1505,7 +1580,7 @@ class SoundEngine {
       gain.gain.exponentialRampToValueAtTime(0.001, t + 1.15);
       noiseSource.connect(filter);
       filter.connect(gain);
-      gain.connect(this.masterGain);
+      gain.connect(this.getBus("sfx")!);
 
       // Metallic crunch burst
       const crunch = this.ctx.createOscillator();
@@ -1516,7 +1591,7 @@ class SoundEngine {
       crunchGain.gain.setValueAtTime(0.32, t);
       crunchGain.gain.exponentialRampToValueAtTime(0.001, t + 0.48);
       crunch.connect(crunchGain);
-      crunchGain.connect(this.masterGain);
+      crunchGain.connect(this.getBus("sfx")!);
 
       sub.start(t);
       sub.stop(t + 1.02);
@@ -1553,7 +1628,7 @@ class SoundEngine {
       }
 
       osc.connect(gain);
-      gain.connect(this.masterGain);
+      gain.connect(this.getBus("sfx")!);
     } catch {
       // Ignored
     }
@@ -1573,7 +1648,7 @@ class SoundEngine {
       gain.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
 
       osc.connect(gain);
-      gain.connect(this.masterGain);
+      gain.connect(this.getBus("sfx")!);
       osc.start(t);
       osc.stop(t + 0.13);
     } catch {
@@ -1595,7 +1670,7 @@ class SoundEngine {
       gain.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
 
       osc.connect(gain);
-      gain.connect(this.masterGain);
+      gain.connect(this.getBus("sfx")!);
       osc.start(t);
       osc.stop(t + 0.26);
     } catch {
@@ -1619,7 +1694,7 @@ class SoundEngine {
         gain.gain.exponentialRampToValueAtTime(0.001, clickTime + 0.05);
 
         osc.connect(gain);
-        gain.connect(this.masterGain);
+        gain.connect(this.getBus("weapon")!);
         osc.start(clickTime);
         osc.stop(clickTime + 0.06);
       });
@@ -1642,7 +1717,7 @@ class SoundEngine {
       gain.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
 
       osc.connect(gain);
-      gain.connect(this.masterGain);
+      gain.connect(this.getBus("sfx")!);
       osc.start(t);
       osc.stop(t + 0.22);
     } catch {
@@ -1664,7 +1739,7 @@ class SoundEngine {
       gain.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
 
       osc.connect(gain);
-      gain.connect(this.masterGain);
+      gain.connect(this.getBus("sfx")!);
       osc.start(t);
       osc.stop(t + 0.16);
     } catch {
@@ -1691,7 +1766,7 @@ class SoundEngine {
 
       osc.connect(filter);
       filter.connect(gain);
-      gain.connect(this.masterGain);
+      gain.connect(this.getBus("sfx")!);
       osc.start(t);
       osc.stop(t + 0.58);
     } catch {
@@ -1714,7 +1789,7 @@ class SoundEngine {
         gain.gain.setValueAtTime(0.32, start);
         gain.gain.exponentialRampToValueAtTime(0.001, start + 0.28);
         osc.connect(gain);
-        gain.connect(this.masterGain);
+        gain.connect(this.getBus("sfx")!);
         osc.start(start);
         osc.stop(start + 0.3);
       });
@@ -1738,7 +1813,7 @@ class SoundEngine {
         gain.gain.setValueAtTime(0.14, start);
         gain.gain.exponentialRampToValueAtTime(0.001, start + 0.13);
         osc.connect(gain);
-        gain.connect(this.masterGain);
+        gain.connect(this.getBus("sfx")!);
         osc.start(start);
         osc.stop(start + 0.14);
       });
@@ -1759,7 +1834,7 @@ class SoundEngine {
       gain.gain.setValueAtTime(0.24, t);
       gain.gain.exponentialRampToValueAtTime(0.001, t + 0.32);
       osc.connect(gain);
-      gain.connect(this.masterGain);
+      gain.connect(this.getBus("sfx")!);
       osc.start(t);
       osc.stop(t + 0.34);
     } catch {
@@ -1782,7 +1857,7 @@ class SoundEngine {
         gain.gain.setValueAtTime(0.3, s);
         gain.gain.exponentialRampToValueAtTime(0.001, s + 0.35);
         osc.connect(gain);
-        gain.connect(this.masterGain);
+        gain.connect(this.getBus("sfx")!);
         osc.start(s);
         osc.stop(s + 0.38);
       });
@@ -1805,7 +1880,7 @@ class SoundEngine {
         gain.gain.setValueAtTime(0.28, s);
         gain.gain.exponentialRampToValueAtTime(0.001, s + 0.18);
         osc.connect(gain);
-        gain.connect(this.masterGain);
+        gain.connect(this.getBus("sfx")!);
         osc.start(s);
         osc.stop(s + 0.2);
       });
@@ -1828,7 +1903,7 @@ class SoundEngine {
         gain.gain.setValueAtTime(0.32, s);
         gain.gain.exponentialRampToValueAtTime(0.001, s + 0.28);
         osc.connect(gain);
-        gain.connect(this.masterGain);
+        gain.connect(this.getBus("sfx")!);
         osc.start(s);
         osc.stop(s + 0.3);
       });
@@ -1849,7 +1924,7 @@ class SoundEngine {
       gain.gain.setValueAtTime(0.25, t);
       gain.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
       osc.connect(gain);
-      gain.connect(this.masterGain);
+      gain.connect(this.getBus("sfx")!);
       osc.start(t);
       osc.stop(t + 0.22);
     } catch {
@@ -1869,7 +1944,7 @@ class SoundEngine {
       gain.gain.setValueAtTime(0.12, t);
       gain.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
       osc.connect(gain);
-      gain.connect(this.masterGain);
+      gain.connect(this.getBus("ui")!);
       osc.start(t);
       osc.stop(t + 0.055);
     } catch {
@@ -1891,7 +1966,7 @@ class SoundEngine {
         gain.gain.setValueAtTime(0.18, start);
         gain.gain.exponentialRampToValueAtTime(0.001, start + 0.24);
         osc.connect(gain);
-        gain.connect(this.masterGain);
+        gain.connect(this.getBus("ui")!);
         osc.start(start);
         osc.stop(start + 0.26);
       });
@@ -1914,7 +1989,7 @@ class SoundEngine {
         gain.gain.setValueAtTime(0.16, start);
         gain.gain.exponentialRampToValueAtTime(0.001, start + 0.14);
         osc.connect(gain);
-        gain.connect(this.masterGain);
+        gain.connect(this.getBus("ui")!);
         osc.start(start);
         osc.stop(start + 0.16);
       });
@@ -1941,7 +2016,7 @@ class SoundEngine {
         gain.gain.exponentialRampToValueAtTime(0.001, start + 0.12);
         osc.connect(lp);
         lp.connect(gain);
-        gain.connect(this.masterGain);
+        gain.connect(this.getBus("ui")!);
         osc.start(start);
         osc.stop(start + 0.14);
       });

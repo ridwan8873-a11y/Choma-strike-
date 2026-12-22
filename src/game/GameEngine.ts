@@ -23,6 +23,7 @@ import { createEliminationRagdoll, RagdollPart } from './character';
 import { DEFAULT_KEY_BINDINGS } from './controlsConfig';
 import { RocketTarget, VisualEffectsSystem } from './effects';
 import { loadEventState } from './eventSystem';
+import { clampSettingsForDevice } from './hardwareProfile';
 import { MAPS } from './maps';
 import { PhysicsEngine } from './physics';
 import { SectorDominationManager } from './sectorDomination';
@@ -60,6 +61,7 @@ export interface GameEngineCallbacks {
   onMinimapUpdate?: (snapshot: MinimapSnapshot) => void;
   onCrouchChange?: (crouching: boolean) => void;
   onAdsChange?: (isAds: boolean) => void;
+  onFpsUpdate?: (fps: number) => void;
 }
 
 function createEmptyStats(): PlayerStats {
@@ -110,6 +112,10 @@ export class GameEngine {
   private lastAutoAimLocked: boolean = false;
   private abyssFloorY: number = 0;
   private settings: GameSettings;
+  private sunLight: THREE.DirectionalLight | null = null;
+  private fillLight: THREE.DirectionalLight | null = null;
+  private fpsSampleFrames: number = 0;
+  private fpsSampleStart: number = 0;
 
   // Player State
   public playerHealth: number = 100;
@@ -246,7 +252,7 @@ export class GameEngine {
 
     // Avoid creating & destroying an extra temporary WebGL2 context (can trigger GPU/Chromium crashes on mobile)
     this.renderer = new THREE.WebGLRenderer({
-      antialias: !this.isTouchDevice,
+      antialias: Boolean(settings.antiAliasing ?? !this.isTouchDevice),
       powerPreference: 'high-performance',
     });
 
@@ -260,9 +266,8 @@ export class GameEngine {
       this.isSoftwareGl = false;
     }
 
+    this.settings = clampSettingsForDevice(settings, this.isSoftwareGl);
     this.renderer.setSize(width, height);
-    const maxPixelRatio = this.isSoftwareGl ? 1 : this.isTouchDevice ? 1.5 : 2;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxPixelRatio));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.96;
@@ -278,6 +283,7 @@ export class GameEngine {
     this.botManager = new BotManager(this.scene, this.physics);
 
     this.initScene();
+    this.applyGraphicsSettings();
     this.initWeaponRig();
     this.initEventListeners();
     this.startMatch();
@@ -305,11 +311,20 @@ export class GameEngine {
     // 3. Sun Key Light - warm crisp sunlight creating vibrant highlights
     const dirLight = new THREE.DirectionalLight(map.sunColor, 1.15);
     dirLight.position.set(35, 65, 30);
+    dirLight.shadow.camera.left = -48;
+    dirLight.shadow.camera.right = 48;
+    dirLight.shadow.camera.top = 48;
+    dirLight.shadow.camera.bottom = -48;
+    dirLight.shadow.camera.near = 2;
+    dirLight.shadow.camera.far = 165;
+    dirLight.shadow.bias = -0.0008;
+    this.sunLight = dirLight;
     this.scene.add(dirLight);
 
     // 4. Fill Rim Light - subtle opposite sky-blue rim light for silhouette separation
     const fillLight = new THREE.DirectionalLight(0x38bdf8, 0.35);
     fillLight.position.set(-35, 45, -30);
+    this.fillLight = fillLight;
     this.scene.add(fillLight);
 
     // 5. Studio Environment Map so PBR metallic skins (brushed gold / obsidian Legendary AWP) gleam cleanly
@@ -377,12 +392,71 @@ export class GameEngine {
     }
   }
 
+  private applyGraphicsSettings(): void {
+    const safe = clampSettingsForDevice(this.settings, this.isSoftwareGl);
+    this.settings = safe;
+
+    // 1. Resolution Scale + Pixel Ratio (guarded for low-end/software GL)
+    const baseCap = this.isSoftwareGl ? 1 : this.isTouchDevice ? 1.5 : 2;
+    const rawScale = safe.resolutionScale ?? 1.0;
+    const qualityCap =
+      safe.graphicsQuality === 'low'
+        ? 0.85
+        : safe.graphicsQuality === 'medium'
+          ? 1.05
+          : safe.graphicsQuality === 'high'
+            ? 1.25
+            : 1.5;
+    const effectiveScale = Math.min(rawScale, qualityCap);
+    const aaDprBoost = safe.antiAliasing && !this.isSoftwareGl ? 1.0 : 0.96;
+    const targetDpr = Math.max(
+      0.5,
+      Math.min(baseCap, (window.devicePixelRatio || 1) * effectiveScale * aaDprBoost)
+    );
+    this.renderer.setPixelRatio(targetDpr);
+
+    // 2. Shadow Quality
+    const shadow = this.isSoftwareGl ? 'off' : safe.shadowQuality ?? 'medium';
+    if (shadow === 'off') {
+      this.renderer.shadowMap.enabled = false;
+      if (this.sunLight) this.sunLight.castShadow = false;
+    } else {
+      this.renderer.shadowMap.enabled = true;
+      this.renderer.shadowMap.type =
+        shadow === 'high' ? THREE.PCFSoftShadowMap : THREE.BasicShadowMap;
+      if (this.sunLight) {
+        this.sunLight.castShadow = true;
+        const size = shadow === 'high' ? 2048 : shadow === 'medium' ? 1024 : 512;
+        if (this.sunLight.shadow.mapSize.x !== size) {
+          this.sunLight.shadow.mapSize.set(size, size);
+          this.sunLight.shadow.map?.dispose();
+          this.sunLight.shadow.map = null;
+        }
+        this.sunLight.shadow.needsUpdate = true;
+      }
+      this.renderer.shadowMap.needsUpdate = true;
+    }
+
+    // 3. Texture & Lighting Fidelity
+    const texQ = safe.textureQuality ?? 'high';
+    this.scene.environmentIntensity =
+      texQ === 'low' ? 0.18 : texQ === 'medium' ? 0.36 : 0.58;
+    if (this.fillLight) {
+      this.fillLight.intensity = texQ === 'low' ? 0.15 : texQ === 'medium' ? 0.28 : 0.38;
+    }
+    this.renderer.domElement.style.imageRendering =
+      texQ === 'low' && effectiveScale < 0.85 ? 'pixelated' : 'auto';
+  }
+
   /**
    * Builds first-person weapon viewmodel attached directly to camera
    */
   private initWeaponRig(): void {
+    const evState = loadEventState();
     if (this.gameMode === 'sniper_duel') {
       this.activeWeapon = 'sniper';
+    } else if (evState.equippedWeapon && WEAPON_CONFIGS[evState.equippedWeapon]) {
+      this.activeWeapon = evState.equippedWeapon;
     }
 
     this.weaponRig = new THREE.Group();
@@ -390,7 +464,6 @@ export class GameEngine {
     this.scene.add(this.camera);
 
     // Build each geometric weapon
-    const evState = loadEventState();
     const prismEquipped = evState.equippedPrismSkin;
     this.hasLegendaryAwp = evState.equippedLegendaryAwp;
     this.hasLegendaryRifle = evState.equippedLegendaryRifle;
@@ -625,14 +698,23 @@ export class GameEngine {
     this.mouseDeltaX += moveX;
     this.mouseDeltaY += moveY;
 
-    const sens = this.settings.mouseSensitivity * 0.0022;
+    const sensScale = this.getLookSensitivityMultiplier();
+    const sens = this.settings.mouseSensitivity * 0.0022 * sensScale;
     this.playerYaw -= moveX * sens;
-    const yMultiplier = this.settings.invertY ? -1 : 1;
+    const yMultiplier = (this.settings.invertY ? -1 : 1) * (this.settings.verticalSensitivity ?? 1.0);
     this.playerPitch -= moveY * sens * yMultiplier;
 
     // Clamp pitch between straight down and straight up
     this.playerPitch = Math.max(-Math.PI / 2.1, Math.min(Math.PI / 2.1, this.playerPitch));
   };
+
+  private getLookSensitivityMultiplier(): number {
+    if (!this.isAimingDownSights) return 1.0;
+    if (this.activeWeapon === 'sniper') {
+      return this.settings.scopeSensitivity ?? 0.55;
+    }
+    return this.settings.adsSensitivity ?? 0.75;
+  }
 
   private handleWheel = (e: WheelEvent): void => {
     if (this.isPaused || this.isMatchOver || this.gameMode === 'sniper_duel') return;
@@ -755,11 +837,19 @@ export class GameEngine {
   }
 
   public setSettings(newSettings: GameSettings): void {
-    this.settings = newSettings;
-    soundEngine.setVolume(newSettings.masterVolume);
+    this.settings = clampSettingsForDevice(newSettings, this.isSoftwareGl);
+    soundEngine.setAudioSettings({
+      masterVolume: this.settings.masterVolume,
+      musicVolume: this.settings.musicVolume,
+      sfxVolume: this.settings.sfxVolume,
+      weaponVolume: this.settings.weaponVolume,
+      uiVolume: this.settings.uiVolume,
+      isMuted: this.settings.isMuted,
+    });
+    this.applyGraphicsSettings();
     this.camera.fov = this.isAimingDownSights
       ? WEAPON_CONFIGS[this.activeWeapon].zoomFov
-      : newSettings.fov;
+      : this.settings.fov;
     this.camera.updateProjectionMatrix();
   }
 
@@ -988,8 +1078,11 @@ export class GameEngine {
     this.weaponRig.position.set(0.24, -0.22, -0.45);
     this.weaponRig.rotation.set(0.04, 0.13, -0.09);
 
+    const evState = loadEventState();
     if (this.gameMode === 'sniper_duel') {
       this.activeWeapon = 'sniper';
+    } else if (evState.equippedWeapon && WEAPON_CONFIGS[evState.equippedWeapon]) {
+      this.activeWeapon = evState.equippedWeapon;
     }
     Object.entries(this.weaponModels).forEach(([wType, model]) => {
       if (model) model.visible = wType === this.activeWeapon;
@@ -1226,7 +1319,9 @@ export class GameEngine {
 
     const cfg = WEAPON_CONFIGS[this.activeWeapon];
     if (this.currentAmmo[this.activeWeapon] <= 0) {
-      this.reload();
+      if (this.settings.autoReload !== false) {
+        this.reload();
+      }
       return;
     }
 
@@ -1234,6 +1329,9 @@ export class GameEngine {
     this.fireTimer = 1 / cfg.fireRate;
     this.stats.shotsFired++;
     this.callbacks.onAmmoUpdate(this.currentAmmo[this.activeWeapon], cfg.magSize, false);
+    if (this.currentAmmo[this.activeWeapon] <= 0 && this.settings.autoReload !== false) {
+      this.reload();
+    }
 
     // Procedural sound
     const isLegendarySniper = this.activeWeapon === 'sniper' && this.hasLegendaryAwp;
@@ -2103,21 +2201,34 @@ export class GameEngine {
   }
 
   /**
-   * Main Animation Loop using safe requestAnimationFrame (throttled on software WebGL)
+   * Main Animation Loop using safe requestAnimationFrame (respects fpsLimit & software WebGL cap)
    */
   private startLoop(): void {
     let lastRenderTime = 0;
+    this.fpsSampleStart = performance.now();
+    this.fpsSampleFrames = 0;
+
     const tick = (now: number) => {
       if (this.isDestroyed) return;
       this.frameId = requestAnimationFrame(tick);
 
       if (this.isContextLost) return;
 
-      // Throttle software WebGL without using risky gl.fenceSync polling
-      if (this.isSoftwareGl && now - lastRenderTime < 50) {
+      const targetFps = this.isSoftwareGl ? 20 : this.settings.fpsLimit ?? 60;
+      const minInterval = targetFps >= 90 && this.settings.vsync !== false ? 0 : 1000 / targetFps;
+      if (minInterval > 0 && now - lastRenderTime < minInterval - 1.2) {
         return;
       }
       lastRenderTime = now;
+
+      this.fpsSampleFrames++;
+      const elapsedFpsMs = now - this.fpsSampleStart;
+      if (elapsedFpsMs >= 450) {
+        const measuredFps = Math.round((this.fpsSampleFrames * 1000) / elapsedFpsMs);
+        this.callbacks.onFpsUpdate?.(measuredFps);
+        this.fpsSampleFrames = 0;
+        this.fpsSampleStart = now;
+      }
 
       const rawDelta = this.clock.getDelta();
       const delta = Math.min(rawDelta, 0.1); // Cap delta to prevent tunneling
@@ -2245,9 +2356,11 @@ export class GameEngine {
       if (this.mobileLook.x !== 0 || this.mobileLook.y !== 0) {
         this.mouseDeltaX += this.mobileLook.x * 2.2;
         this.mouseDeltaY += this.mobileLook.y * 2.2;
-        const touchSens = this.settings.touchSensitivity * 0.003;
+        const sensScale = this.getLookSensitivityMultiplier();
+        const touchSens = this.settings.touchSensitivity * 0.003 * sensScale;
+        const yMultiplier = (this.settings.invertY ? -1 : 1) * (this.settings.verticalSensitivity ?? 1.0);
         this.playerYaw -= this.mobileLook.x * touchSens;
-        this.playerPitch -= this.mobileLook.y * touchSens;
+        this.playerPitch -= this.mobileLook.y * touchSens * yMultiplier;
         this.playerPitch = Math.max(-Math.PI / 2.1, Math.min(Math.PI / 2.1, this.playerPitch));
         this.mobileLook.x = 0;
         this.mobileLook.y = 0;

@@ -211,17 +211,43 @@ export interface CustomControlsConfig {
   touchLayoutVersion?: number;
 }
 
+export type GraphicsPreset = 'low' | 'medium' | 'high' | 'ultra';
+export type ShadowQuality = 'off' | 'low' | 'medium' | 'high';
+export type TextureQuality = 'low' | 'medium' | 'high';
+export type FpsLimit = 30 | 60 | 90;
+export type LanguageCode = 'en' | 'id';
+
 export interface GameSettings {
   mouseSensitivity: number;
   touchSensitivity: number;
+  adsSensitivity: number;
+  scopeSensitivity: number;
+  verticalSensitivity: number;
   fov: number;
   masterVolume: number;
+  musicVolume: number;
+  sfxVolume: number;
+  weaponVolume: number;
+  uiVolume: number;
+  isMuted?: boolean;
   invertY: boolean;
   showFps: boolean;
   crosshairStyle: 'cross' | 'dot' | 'circle';
   showDamageNumbers: boolean;
+  showHitMarker: boolean;
+  showKillFeed: boolean;
+  autoReload: boolean;
+  leftHandedMode: boolean;
   cameraTiltAmount: number; // Strafe camera roll and weapon canting multiplier (0 - 2.0)
   mobileAutoAim?: boolean; // Smart magnetic aim assist for touch / Android devices
+  graphicsQuality: GraphicsPreset;
+  resolutionScale: number; // 0.5 .. 1.25
+  shadowQuality: ShadowQuality;
+  textureQuality: TextureQuality;
+  antiAliasing: boolean;
+  vsync: boolean;
+  fpsLimit: FpsLimit;
+  language: LanguageCode;
   customControls?: CustomControlsConfig;
 }
 

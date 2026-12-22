@@ -1,4 +1,4 @@
-import { CharacterSkinId } from '../types/game';
+import { CharacterSkinId, WeaponType } from '../types/game';
 
 export interface EventMissionDef {
   id: string;
@@ -52,6 +52,7 @@ export interface EventState {
   equippedLegendaryRocket: boolean;
   ownedShopItems: string[];
   equippedCharacterSkin: CharacterSkinId;
+  equippedWeapon: WeaponType;
   equippedShopWeaponId: string;
   seenShopItems: string[];
 }
@@ -213,6 +214,7 @@ function createInitialState(): EventState {
     equippedLegendaryRocket: true,
     ownedShopItems: ['skin_default', 'wep_pulse4_default'],
     equippedCharacterSkin: 'default',
+    equippedWeapon: 'rifle',
     equippedShopWeaponId: 'wep_rifle_inferno',
     seenShopItems: ['skin_default', 'wep_pulse4_default'],
   };
@@ -499,6 +501,76 @@ export function toggleLegendaryRocketEquip(): EventState {
         ? resolveFallbackWeaponId({ ...current, equippedLegendaryRocket: false })
         : current.equippedShopWeaponId,
   };
+  saveEventState(next);
+  return next;
+}
+
+export function equipPrimaryWeapon(weapon: WeaponType): EventState {
+  const current = loadEventState();
+  let nextShopWeaponId = current.equippedShopWeaponId;
+  if (weapon === 'rifle') {
+    nextShopWeaponId = current.equippedLegendaryRifle
+      ? 'wep_rifle_inferno'
+      : current.equippedPrismSkin
+        ? 'wep_prism_pulse4'
+        : 'wep_pulse4_default';
+  } else if (weapon === 'pistol' && current.equippedLegendaryPistol) {
+    nextShopWeaponId = 'wep_pistol_venom';
+  } else if (weapon === 'shotgun' && current.equippedLegendaryShotgun) {
+    nextShopWeaponId = 'wep_shotgun_frost';
+  } else if (weapon === 'sniper' && current.equippedLegendaryAwp) {
+    nextShopWeaponId = 'wep_awp_sovereign';
+  } else if (weapon === 'rocket' && current.equippedLegendaryRocket) {
+    nextShopWeaponId = 'wep_rocket_singularity';
+  } else {
+    nextShopWeaponId = `std_${weapon}`;
+  }
+
+  const next: EventState = {
+    ...current,
+    equippedWeapon: weapon,
+    equippedShopWeaponId: nextShopWeaponId,
+  };
+  saveEventState(next);
+  return next;
+}
+
+export function setWeaponSkinSelection(weapon: WeaponType, skinId: string): EventState {
+  const current = loadEventState();
+  const next: EventState = { ...current, equippedWeapon: weapon };
+
+  if (weapon === 'rifle') {
+    if (skinId === 'wep_rifle_inferno' && current.unlockedLegendaryRifle) {
+      next.equippedLegendaryRifle = true;
+      next.equippedPrismSkin = false;
+      next.equippedShopWeaponId = 'wep_rifle_inferno';
+    } else if (skinId === 'wep_prism_pulse4' && current.unlockedPrismSkin) {
+      next.equippedPrismSkin = true;
+      next.equippedLegendaryRifle = false;
+      next.equippedShopWeaponId = 'wep_prism_pulse4';
+    } else {
+      next.equippedLegendaryRifle = false;
+      next.equippedPrismSkin = false;
+      next.equippedShopWeaponId = 'wep_pulse4_default';
+    }
+  } else if (weapon === 'pistol') {
+    const useLegend = skinId === 'wep_pistol_venom' && current.unlockedLegendaryPistol;
+    next.equippedLegendaryPistol = useLegend;
+    next.equippedShopWeaponId = useLegend ? 'wep_pistol_venom' : 'std_pistol';
+  } else if (weapon === 'shotgun') {
+    const useLegend = skinId === 'wep_shotgun_frost' && current.unlockedLegendaryShotgun;
+    next.equippedLegendaryShotgun = useLegend;
+    next.equippedShopWeaponId = useLegend ? 'wep_shotgun_frost' : 'std_shotgun';
+  } else if (weapon === 'sniper') {
+    const useLegend = skinId === 'wep_awp_sovereign' && current.unlockedLegendaryAwp;
+    next.equippedLegendaryAwp = useLegend;
+    next.equippedShopWeaponId = useLegend ? 'wep_awp_sovereign' : 'std_sniper';
+  } else if (weapon === 'rocket') {
+    const useLegend = skinId === 'wep_rocket_singularity' && current.unlockedLegendaryRocket;
+    next.equippedLegendaryRocket = useLegend;
+    next.equippedShopWeaponId = useLegend ? 'wep_rocket_singularity' : 'std_rocket';
+  }
+
   saveEventState(next);
   return next;
 }

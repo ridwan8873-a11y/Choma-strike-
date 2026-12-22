@@ -19,6 +19,7 @@ import {
   GameMode,
   HitMarkerState,
   KillFeedEntry,
+  LanguageCode,
   MinimapSnapshot,
   PlayerStats,
   SectorDominationState,
@@ -66,6 +67,11 @@ interface HUDProps {
   isCrouching?: boolean;
   isAds?: boolean;
   hasLegendaryAwp?: boolean;
+  showHitMarker?: boolean;
+  showKillFeed?: boolean;
+  showFps?: boolean;
+  fps?: number;
+  language?: LanguageCode;
   onNextRound?: () => void;
   onMainMenu?: () => void;
 }
@@ -104,6 +110,11 @@ export const HUD: React.FC<HUDProps> = ({
   isCrouching = false,
   isAds = false,
   hasLegendaryAwp = false,
+  showHitMarker = true,
+  showKillFeed = true,
+  showFps = true,
+  fps = 60,
+  language: _language = 'en',
   onNextRound,
   onMainMenu,
 }) => {
@@ -616,11 +627,18 @@ export const HUD: React.FC<HUDProps> = ({
         {/* Live 2D Minimap showing Sector A/B and Players */}
         <div className="flex items-start gap-1.5">
           <Minimap mapId={mapId} snapshot={minimapSnapshot} isMobile={isMobile} />
-          {isCrouching && (
-            <div className="bg-amber-500/25 border border-amber-400/60 rounded-lg px-2 py-0.5 text-[9px] font-mono font-bold text-amber-300">
-              CROUCH
-            </div>
-          )}
+          <div className="flex flex-col gap-1 items-start">
+            {showFps && (
+              <div className="bg-black/70 border border-cyan-400/35 rounded-lg px-2 py-0.5 text-[10px] font-mono font-black text-cyan-300 shadow tabular-nums">
+                {fps} FPS
+              </div>
+            )}
+            {isCrouching && (
+              <div className="bg-amber-500/25 border border-amber-400/60 rounded-lg px-2 py-0.5 text-[9px] font-mono font-bold text-amber-300">
+                CROUCH
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
@@ -688,29 +706,31 @@ export const HUD: React.FC<HUDProps> = ({
         )}
 
         {/* Dynamic Kill Feed (compact on mobile so it stays clear of right-side ADS/Reload buttons) */}
-        <div className="flex flex-col gap-1 items-end mt-0.5">
-          {killFeed.slice(isMobile ? -2 : -3).map((entry) => {
-            const killerDef = CHARACTER_COLORS[entry.killerColor] || { hex: '#FFF' };
-            const victimDef = CHARACTER_COLORS[entry.victimColor] || { hex: '#FFF' };
-            return (
-              <div
-                key={entry.id}
-                className="bg-black/65 border border-white/10 rounded-lg px-2 py-0.5 sm:py-1 text-[9px] sm:text-xs font-mono flex items-center gap-1 shadow-md"
-              >
-                <span className="font-bold truncate max-w-[64px] sm:max-w-[110px]" style={{ color: killerDef.hex }}>
-                  {entry.killerName}
-                </span>
-                <span className="text-gray-300 text-[8px] sm:text-[10px] bg-white/10 px-1 py-0.5 rounded uppercase">
-                  {entry.weapon}
-                  {entry.isHeadshot && <span className="text-red-400 ml-0.5">★</span>}
-                </span>
-                <span className="font-bold truncate max-w-[64px] sm:max-w-[110px]" style={{ color: victimDef.hex }}>
-                  {entry.victimName}
-                </span>
-              </div>
-            );
-          })}
-        </div>
+        {showKillFeed && (
+          <div className="flex flex-col gap-1 items-end mt-0.5">
+            {killFeed.slice(isMobile ? -2 : -3).map((entry) => {
+              const killerDef = CHARACTER_COLORS[entry.killerColor] || { hex: '#FFF' };
+              const victimDef = CHARACTER_COLORS[entry.victimColor] || { hex: '#FFF' };
+              return (
+                <div
+                  key={entry.id}
+                  className="bg-black/65 border border-white/10 rounded-lg px-2 py-0.5 sm:py-1 text-[9px] sm:text-xs font-mono flex items-center gap-1 shadow-md"
+                >
+                  <span className="font-bold truncate max-w-[64px] sm:max-w-[110px]" style={{ color: killerDef.hex }}>
+                    {entry.killerName}
+                  </span>
+                  <span className="text-gray-300 text-[8px] sm:text-[10px] bg-white/10 px-1 py-0.5 rounded uppercase">
+                    {entry.weapon}
+                    {entry.isHeadshot && <span className="text-red-400 ml-0.5">★</span>}
+                  </span>
+                  <span className="font-bold truncate max-w-[64px] sm:max-w-[110px]" style={{ color: victimDef.hex }}>
+                    {entry.victimName}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* 5A. Tactical Sniper Scope Overlay when Aiming Down Sights with Sniper */}
@@ -987,7 +1007,7 @@ export const HUD: React.FC<HUDProps> = ({
             )}
 
             {/* Hit Marker */}
-            {hitMarker.active && Date.now() - hitMarker.time < 160 && (
+            {showHitMarker && hitMarker.active && Date.now() - hitMarker.time < 160 && (
               <div
                 className={`absolute inset-0 flex items-center justify-center transition-transform scale-110 ${
                   hitMarker.isHeadshot ? 'text-red-500' : 'text-white'

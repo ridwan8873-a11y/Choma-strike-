@@ -13,7 +13,11 @@ import { MainMenu } from './components/MainMenu';
 import { MobileControls } from './components/MobileControls';
 import { PauseMenu } from './components/PauseMenu';
 import { GameEngine } from './game/GameEngine';
-import { DEFAULT_CUSTOM_CONTROLS, mergeCustomControls } from './game/controlsConfig';
+import { mergeCustomControls } from './game/controlsConfig';
+import {
+  buildDefaultGameSettings,
+  clampSettingsForDevice,
+} from './game/hardwareProfile';
 import {
   EventState,
   loadEventState,
@@ -35,19 +39,7 @@ import {
   WeaponType,
 } from './types/game';
 
-const DEFAULT_SETTINGS: GameSettings = {
-  mouseSensitivity: 1.6,
-  touchSensitivity: 1.8,
-  fov: 78,
-  masterVolume: 0.7,
-  invertY: false,
-  showFps: true,
-  crosshairStyle: 'cross',
-  showDamageNumbers: true,
-  cameraTiltAmount: 1.0,
-  mobileAutoAim: true,
-  customControls: DEFAULT_CUSTOM_CONTROLS,
-};
+const DEFAULT_SETTINGS: GameSettings = buildDefaultGameSettings();
 
 function createEmptyStats(): PlayerStats {
   return {
@@ -78,17 +70,18 @@ export default function App() {
       const saved = localStorage.getItem('chroma_strike_settings');
       if (!saved) return DEFAULT_SETTINGS;
       const parsed = JSON.parse(saved) as Partial<GameSettings>;
-      return {
+      return clampSettingsForDevice({
         ...DEFAULT_SETTINGS,
         ...parsed,
         customControls: mergeCustomControls(parsed.customControls),
-      };
+      });
     } catch {
       return DEFAULT_SETTINGS;
     }
   });
 
-  const [isMuted, setIsMuted] = useState<boolean>(false);
+  const [isMuted, setIsMuted] = useState<boolean>(() => Boolean(settings.isMuted));
+  const [liveFps, setLiveFps] = useState<number>(60);
 
   // In-Game Live HUD States
   const [health, setHealth] = useState<number>(100);
@@ -197,23 +190,68 @@ export default function App() {
     };
   }, [triggerLandscapeLock]);
 
+  // Sync audio channels on mount & whenever settings/mute changes
+  useEffect(() => {
+    soundEngine.setAudioSettings({
+      masterVolume: settings.masterVolume,
+      musicVolume: settings.musicVolume,
+      sfxVolume: settings.sfxVolume,
+      weaponVolume: settings.weaponVolume,
+      uiVolume: settings.uiVolume,
+      isMuted,
+    });
+  }, [
+    settings.masterVolume,
+    settings.musicVolume,
+    settings.sfxVolume,
+    settings.weaponVolume,
+    settings.uiVolume,
+    isMuted,
+  ]);
+
   // Save settings to localStorage
   const handleUpdateSettings = (newSettings: GameSettings) => {
-    setSettings(newSettings);
+    const safeSettings = clampSettingsForDevice(newSettings);
+    setSettings(safeSettings);
+    if (safeSettings.isMuted !== undefined) {
+      setIsMuted(safeSettings.isMuted);
+    }
+    soundEngine.setAudioSettings({
+      masterVolume: safeSettings.masterVolume,
+      musicVolume: safeSettings.musicVolume,
+      sfxVolume: safeSettings.sfxVolume,
+      weaponVolume: safeSettings.weaponVolume,
+      uiVolume: safeSettings.uiVolume,
+      isMuted: safeSettings.isMuted ?? isMuted,
+    });
     try {
-      localStorage.setItem('chroma_strike_settings', JSON.stringify(newSettings));
+      localStorage.setItem('chroma_strike_settings', JSON.stringify(safeSettings));
     } catch {
       // Ignored
     }
     if (gameEngineRef.current) {
-      gameEngineRef.current.setSettings(newSettings);
+      gameEngineRef.current.setSettings(safeSettings);
     }
   };
 
   const handleToggleMute = () => {
     const nextMuted = !isMuted;
     setIsMuted(nextMuted);
-    soundEngine.setVolume(nextMuted ? 0 : settings.masterVolume);
+    const nextSettings = { ...settings, isMuted: nextMuted };
+    setSettings(nextSettings);
+    try {
+      localStorage.setItem('chroma_strike_settings', JSON.stringify(nextSettings));
+    } catch {
+      // Ignored
+    }
+    soundEngine.setAudioSettings({
+      masterVolume: settings.masterVolume,
+      musicVolume: settings.musicVolume,
+      sfxVolume: settings.sfxVolume,
+      weaponVolume: settings.weaponVolume,
+      uiVolume: settings.uiVolume,
+      isMuted: nextMuted,
+    });
   };
 
   // Launch Match
@@ -367,6 +405,9 @@ export default function App() {
         },
         onAdsChange: (ads: boolean) => {
           setIsAds(ads);
+        },
+        onFpsUpdate: (fps: number) => {
+          setLiveFps(fps);
         },
       };
 
@@ -543,6 +584,11 @@ export default function App() {
             isCrouching={isCrouching}
             isAds={isAds}
             hasLegendaryAwp={eventState.equippedLegendaryAwp}
+            showHitMarker={settings.showHitMarker}
+            showKillFeed={settings.showKillFeed}
+            showFps={settings.showFps}
+            fps={liveFps}
+            language={settings.language}
             onNextRound={() => {
               gameEngineRef.current?.startNextSectorRound();
               if (!isMobile) {
