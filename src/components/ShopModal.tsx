@@ -17,10 +17,12 @@ import {
   Trophy,
   X,
   AlertTriangle,
+  Wallet,
 } from 'lucide-react';
 import { soundEngine } from '../audio/SoundEngine';
-import { EventState } from '../game/eventSystem';
+import { addCoinsToAccount, EventState } from '../game/eventSystem';
 import {
+  DANA_PAYMENT_CONFIG,
   equipShopItem,
   isShopItemEquipped,
   isShopItemOwned,
@@ -31,10 +33,13 @@ import {
   ShopCategory,
   ShopItemDef,
   ShopRarity,
+  TOPUP_PACKAGES,
+  TopUpPackage,
 } from '../game/shopSystem';
 import { CharacterColor } from '../types/game';
 import { bakeShopThumbnails } from '../utils/shopThumbnails';
 import { CoinsStackSvg } from './ColorClashBannerCanvas';
+import { DanaPaymentModal } from './DanaPaymentModal';
 import { ShopPreviewCanvas } from './ShopPreviewCanvas';
 
 interface ShopModalProps {
@@ -81,6 +86,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
   const [category, setCategory] = useState<ShopCategory>(initialCategory);
   const [rarityFilter, setRarityFilter] = useState<'all' | ShopRarity>('all');
   const [selectedItemId, setSelectedItemId] = useState<string>('skin_default');
+  const [selectedTopupPkg, setSelectedTopupPkg] = useState<TopUpPackage | null>(null);
   const [thumbnails, setThumbnails] = useState<Record<string, string>>({});
   const [toast, setToast] = useState<{
     type: 'error' | 'success';
@@ -187,6 +193,18 @@ export const ShopModal: React.FC<ShopModalProps> = ({
     setToast({
       type: 'success',
       message: `${selectedItem.name.toUpperCase()} UNLOCKED!`,
+    });
+  };
+
+  const handleConfirmDanaTopup = (pkg: TopUpPackage) => {
+    const coinsToAdd = pkg.coins + (pkg.bonusCoins || 0);
+    const next = addCoinsToAccount(coinsToAdd);
+    onUpdateEventState(next);
+    soundEngine.playShopBuy();
+    setSelectedTopupPkg(null);
+    setToast({
+      type: 'success',
+      message: `TOP UP BERHASIL! +${coinsToAdd.toLocaleString('id-ID')} KOIN DITAMBAHKAN!`,
     });
   };
 
@@ -328,8 +346,9 @@ export const ShopModal: React.FC<ShopModalProps> = ({
           <div className="flex-1 min-w-0 min-h-0 flex flex-col gap-2">
             {category === 'currency' ? (
               <div className="flex-1 min-h-0 overflow-y-auto bg-[#0e2048]/80 border-2 border-white/15 rounded-xl p-3 sm:p-5 flex flex-col justify-between gap-4">
-                <div>
-                  <div className="flex flex-wrap items-center justify-between gap-3 bg-gradient-to-r from-[#1a3a7a] to-[#0f2554] border-2 border-amber-300/60 rounded-xl p-3.5 sm:p-4 mb-4">
+                <div className="space-y-4">
+                  {/* COIN BALANCE BANNER */}
+                  <div className="flex flex-wrap items-center justify-between gap-3 bg-gradient-to-r from-[#1a3a7a] to-[#0f2554] border-2 border-amber-300/60 rounded-xl p-3.5 sm:p-4">
                     <div className="flex items-center gap-3">
                       <CoinsStackSvg className="w-9 h-9 sm:w-11 sm:h-11 shrink-0" />
                       <div>
@@ -341,50 +360,120 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                         </div>
                       </div>
                     </div>
-                    <span className="px-3 py-1 rounded-lg bg-black/35 border border-white/20 text-[10px] sm:text-xs font-bold text-sky-100">
-                      Main &amp; selesaikan misi untuk kumpul koin!
-                    </span>
+                    <div className="flex items-center gap-2">
+                      <span className="px-3 py-1 rounded-lg bg-[#118eea]/20 border border-[#118eea]/60 text-[10px] sm:text-xs font-black text-sky-200 uppercase">
+                        {DANA_PAYMENT_CONFIG.providerName}
+                      </span>
+                    </div>
                   </div>
 
-                  <div className="text-xs sm:text-sm font-black uppercase text-white mb-2.5">
-                    CARA MENDAPATKAN KOIN GRATIS
+                  {/* TOP UP VIA DANA PACKAGES */}
+                  <div>
+                    <div className="flex items-center justify-between mb-2">
+                      <div className="text-xs sm:text-sm font-black uppercase text-white flex items-center gap-2">
+                        <Wallet className="w-4 h-4 text-[#38bdf8]" />
+                        <span>PAKET TOP UP KOIN (DUIT ASLI VIA DANA)</span>
+                      </div>
+                      <span className="text-[10px] font-mono font-bold text-sky-300 hidden sm:inline">
+                        DANA: {DANA_PAYMENT_CONFIG.accountNumber}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                      {TOPUP_PACKAGES.map((pkg) => (
+                        <div
+                          key={pkg.id}
+                          className={`rounded-2xl border-2 p-3 flex flex-col justify-between transition-all bg-gradient-to-b from-[#162d5c] to-[#0b1633] ${
+                            pkg.popular
+                              ? 'border-[#fde047] shadow-[0_0_18px_rgba(250,204,21,0.35)] ring-1 ring-[#fde047]/60'
+                              : 'border-white/20 hover:border-[#38bdf8]'
+                          }`}
+                        >
+                          <div>
+                            <div className="flex items-center justify-between gap-1 mb-1">
+                              {pkg.badge && (
+                                <span
+                                  className={`px-2 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider ${
+                                    pkg.badgeColor || 'bg-sky-500 text-white'
+                                  }`}
+                                >
+                                  {pkg.badge}
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-xs sm:text-sm font-black text-white uppercase">
+                              {pkg.name}
+                            </div>
+                            <div className="text-lg sm:text-xl font-black text-[#fde047] tabular-nums mt-0.5">
+                              +{(pkg.coins + (pkg.bonusCoins || 0)).toLocaleString('id-ID')} KOIN
+                            </div>
+                            <div className="text-[10px] text-sky-200/80 leading-snug mt-1">
+                              {pkg.description}
+                            </div>
+                          </div>
+
+                          <div className="mt-3 pt-2 border-t border-white/10 flex flex-col gap-1.5">
+                            <div className="text-base font-black text-white tabular-nums">
+                              {pkg.priceFormatted}
+                            </div>
+                            <button
+                              onClick={() => {
+                                soundEngine.playUiClick();
+                                setSelectedTopupPkg(pkg);
+                              }}
+                              className="w-full py-2 px-2.5 rounded-xl bg-gradient-to-b from-[#118eea] to-[#0a66ab] hover:brightness-110 border border-sky-300 text-white font-black text-xs uppercase flex items-center justify-center gap-1 shadow-[0_3px_0_#064e83] active:translate-y-0.5 transition-all cursor-pointer"
+                            >
+                              <Wallet className="w-3.5 h-3.5" />
+                              <span>BELI VIA DANA</span>
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-                    <div className="bg-[#152d63]/90 border border-sky-400/35 rounded-xl p-3">
-                      <div className="flex items-center gap-2 text-[#fde047] font-black text-xs uppercase mb-1">
-                        <Play className="w-4 h-4 fill-[#fde047]" />
-                        <span>Selesaikan Match</span>
-                      </div>
-                      <p className="text-[11px] text-slate-200 leading-snug">
-                        Dapatkan <span className="font-black text-[#fde047]">+35 Koin</span> saat menang atau{' '}
-                        <span className="font-black text-white">+15 Koin</span> setiap menyelesaikan pertandingan.
-                      </p>
+                  {/* FREE COINS MISSIONS */}
+                  <div>
+                    <div className="text-xs sm:text-sm font-black uppercase text-white mb-2">
+                      ATAU KUMPULKAN KOIN GRATIS LEWAT GAMEPLAY
                     </div>
 
-                    <div className="bg-[#152d63]/90 border border-purple-400/40 rounded-xl p-3">
-                      <div className="flex items-center gap-2 text-purple-300 font-black text-xs uppercase mb-1">
-                        <Crosshair className="w-4 h-4" />
-                        <span>Misi Color Clash</span>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                      <div className="bg-[#152d63]/90 border border-sky-400/35 rounded-xl p-3">
+                        <div className="flex items-center gap-2 text-[#fde047] font-black text-xs uppercase mb-1">
+                          <Play className="w-4 h-4 fill-[#fde047]" />
+                          <span>Selesaikan Match</span>
+                        </div>
+                        <p className="text-[11px] text-slate-200 leading-snug">
+                          Dapatkan <span className="font-black text-[#fde047]">+35 Koin</span> saat menang atau{' '}
+                          <span className="font-black text-white">+15 Koin</span> setiap menyelesaikan pertandingan.
+                        </p>
                       </div>
-                      <p className="text-[11px] text-slate-200 leading-snug">
-                        Klaim <span className="font-black text-[#fde047]">+50 s/d +120 Koin</span> per misi eliminasi &amp; headshot di panel Event.
-                      </p>
-                    </div>
 
-                    <div className="bg-[#152d63]/90 border border-amber-400/45 rounded-xl p-3">
-                      <div className="flex items-center gap-2 text-amber-300 font-black text-xs uppercase mb-1">
-                        <Trophy className="w-4 h-4" />
-                        <span>Milestone Kemenangan</span>
+                      <div className="bg-[#152d63]/90 border border-purple-400/40 rounded-xl p-3">
+                        <div className="flex items-center gap-2 text-purple-300 font-black text-xs uppercase mb-1">
+                          <Crosshair className="w-4 h-4" />
+                          <span>Misi Color Clash</span>
+                        </div>
+                        <p className="text-[11px] text-slate-200 leading-snug">
+                          Klaim <span className="font-black text-[#fde047]">+50 s/d +120 Koin</span> per misi eliminasi &amp; headshot di panel Event.
+                        </p>
                       </div>
-                      <p className="text-[11px] text-slate-200 leading-snug">
-                        Raih bonus <span className="font-black text-[#fde047]">+100 &amp; +300 Koin</span> serta skin eksklusif di Milestone Event!
-                      </p>
+
+                      <div className="bg-[#152d63]/90 border border-amber-400/45 rounded-xl p-3">
+                        <div className="flex items-center gap-2 text-amber-300 font-black text-xs uppercase mb-1">
+                          <Trophy className="w-4 h-4" />
+                          <span>Milestone Kemenangan</span>
+                        </div>
+                        <p className="text-[11px] text-slate-200 leading-snug">
+                          Raih bonus <span className="font-black text-[#fde047]">+100 &amp; +300 Koin</span> serta skin eksklusif di Milestone Event!
+                        </p>
+                      </div>
                     </div>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2">
                   <button
                     onClick={() => {
                       soundEngine.playUiClick();
@@ -618,6 +707,15 @@ export const ShopModal: React.FC<ShopModalProps> = ({
           </div>
         </div>
       </div>
+
+      {/* DANA PAYMENT MODAL */}
+      {selectedTopupPkg && (
+        <DanaPaymentModal
+          pkg={selectedTopupPkg}
+          onConfirm={handleConfirmDanaTopup}
+          onClose={() => setSelectedTopupPkg(null)}
+        />
+      )}
     </div>
   );
 };

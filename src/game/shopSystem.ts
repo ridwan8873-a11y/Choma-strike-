@@ -438,3 +438,71 @@ export function equipShopItem(itemId: string): EventState {
   saveEventState(next);
   return next;
 }
+
+export interface TopUpPackage {
+  id: string;
+  name: string;
+  coins: number;
+  bonusCoins?: number;
+  priceIdr: number;
+  priceFormatted: string;
+  badge?: string;
+  badgeColor?: string;
+  popular?: boolean;
+  description: string;
+}
+
+export const DANA_PAYMENT_CONFIG = {
+  accountNumber: '083822338448',
+  accountName: 'CHROMA STRIKE STORE / RIDWAN',
+  providerName: 'DANA (Dompet Digital)',
+  providerLogoColor: '#118EEA',
+};
+
+export const TOPUP_PACKAGES: TopUpPackage[] = [
+  {
+    id: 'topup_300',
+    name: 'Paket Pemula',
+    coins: 300,
+    priceIdr: 5000,
+    priceFormatted: 'Rp 5.000',
+    badge: 'HEMAT',
+    badgeColor: 'bg-emerald-500 text-white',
+    description: 'Cukup untuk beli skin Rare favorit kamu.',
+  },
+  {
+    id: 'topup_800',
+    name: 'Paket Prajurit',
+    coins: 800,
+    bonusCoins: 50,
+    priceIdr: 12000,
+    priceFormatted: 'Rp 12.000',
+    badge: '+50 BONUS',
+    badgeColor: 'bg-sky-500 text-white',
+    description: 'Cukup untuk beli skin karakter / senjata Epic.',
+  },
+  {
+    id: 'topup_2000',
+    name: 'Paket Komandan',
+    coins: 2000,
+    bonusCoins: 200,
+    priceIdr: 29000,
+    priceFormatted: 'Rp 29.000',
+    badge: 'BEST VALUE (POPULER)',
+    badgeColor: 'bg-gradient-to-r from-amber-400 to-yellow-300 text-slate-950 font-black',
+    popular: true,
+    description: 'Langsung bisa tebus 1 Skin/Senjata LEGENDARY + sisa koin!',
+  },
+  {
+    id: 'topup_5000',
+    name: 'Paket Sultan VIP',
+    coins: 5000,
+    bonusCoins: 750,
+    priceIdr: 69000,
+    priceFormatted: 'Rp 69.000',
+    badge: 'EXTRA +750 BONUS',
+    badgeColor: 'bg-gradient-to-r from-purple-500 to-pink-500 text-white',
+    description: 'Borong semua bundle, skin Legendary, dan senjata eksklusif!',
+  },
+];
+

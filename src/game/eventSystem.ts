@@ -602,3 +602,14 @@ export function formatEventCountdown(eventStartTime: number, now: number = Date.
     minutesLeft: minutes,
   };
 }
+
+export function addCoinsToAccount(amount: number): EventState {
+  const current = loadEventState();
+  const next: EventState = {
+    ...current,
+    coins: Math.max(0, current.coins + amount),
+  };
+  saveEventState(next);
+  return next;
+}
+
