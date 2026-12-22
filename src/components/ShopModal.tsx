@@ -18,6 +18,8 @@ import {
   X,
   AlertTriangle,
   Wallet,
+  History,
+  Zap,
 } from 'lucide-react';
 import { soundEngine } from '../audio/SoundEngine';
 import { addCoinsToAccount, EventState } from '../game/eventSystem';
@@ -39,7 +41,9 @@ import {
 import { CharacterColor } from '../types/game';
 import { bakeShopThumbnails } from '../utils/shopThumbnails';
 import { CoinsStackSvg } from './ColorClashBannerCanvas';
-import { DanaPaymentModal } from './DanaPaymentModal';
+import { PaymentCheckoutModal } from './PaymentCheckoutModal';
+import { TransactionHistoryModal } from './TransactionHistoryModal';
+import { SERVER_PRODUCTS } from '../server/catalog';
 import { ShopPreviewCanvas } from './ShopPreviewCanvas';
 
 interface ShopModalProps {
@@ -86,7 +90,17 @@ export const ShopModal: React.FC<ShopModalProps> = ({
   const [category, setCategory] = useState<ShopCategory>(initialCategory);
   const [rarityFilter, setRarityFilter] = useState<'all' | ShopRarity>('all');
   const [selectedItemId, setSelectedItemId] = useState<string>('skin_default');
-  const [selectedTopupPkg, setSelectedTopupPkg] = useState<TopUpPackage | null>(null);
+  const [checkoutProduct, setCheckoutProduct] = useState<{
+    id: string;
+    name: string;
+    type: 'coins' | 'skin' | 'weapon' | 'bundle';
+    priceIdr: number;
+    priceUsd: number;
+    coinsAmount?: number;
+    bonusCoins?: number;
+    description: string;
+  } | null>(null);
+  const [showHistoryModal, setShowHistoryModal] = useState<boolean>(false);
   const [thumbnails, setThumbnails] = useState<Record<string, string>>({});
   const [toast, setToast] = useState<{
     type: 'error' | 'success';
@@ -193,18 +207,6 @@ export const ShopModal: React.FC<ShopModalProps> = ({
     setToast({
       type: 'success',
       message: `${selectedItem.name.toUpperCase()} UNLOCKED!`,
-    });
-  };
-
-  const handleConfirmDanaTopup = (pkg: TopUpPackage) => {
-    const coinsToAdd = pkg.coins + (pkg.bonusCoins || 0);
-    const next = addCoinsToAccount(coinsToAdd);
-    onUpdateEventState(next);
-    soundEngine.playShopBuy();
-    setSelectedTopupPkg(null);
-    setToast({
-      type: 'success',
-      message: `TOP UP BERHASIL! +${coinsToAdd.toLocaleString('id-ID')} KOIN DITAMBAHKAN!`,
     });
   };
 
@@ -361,18 +363,28 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                       </div>
                     </div>
                     <div className="flex items-center gap-2">
-                      <span className="px-3 py-1 rounded-lg bg-[#118eea]/20 border border-[#118eea]/60 text-[10px] sm:text-xs font-black text-sky-200 uppercase">
+                      <button
+                        onClick={() => {
+                          soundEngine.playUiClick();
+                          setShowHistoryModal(true);
+                        }}
+                        className="px-3 py-1.5 rounded-xl bg-[#1e3a6d]/90 hover:bg-[#2a5194] border border-sky-300/40 text-xs font-black text-sky-200 flex items-center gap-1.5 transition-all shadow cursor-pointer active:scale-95"
+                      >
+                        <History className="w-3.5 h-3.5 text-[#fde047]" />
+                        <span>RIWAYAT TRANSAKSI</span>
+                      </button>
+                      <span className="hidden sm:inline-block px-3 py-1.5 rounded-lg bg-[#118eea]/20 border border-[#118eea]/60 text-[10px] sm:text-xs font-black text-sky-200 uppercase">
                         {DANA_PAYMENT_CONFIG.providerName}
                       </span>
                     </div>
                   </div>
 
-                  {/* TOP UP VIA DANA PACKAGES */}
+                  {/* TOP UP PACKAGES */}
                   <div>
                     <div className="flex items-center justify-between mb-2">
                       <div className="text-xs sm:text-sm font-black uppercase text-white flex items-center gap-2">
                         <Wallet className="w-4 h-4 text-[#38bdf8]" />
-                        <span>PAKET TOP UP KOIN (DUIT ASLI VIA DANA)</span>
+                        <span>PAKET TOP UP KOIN (DANA · QRIS · KARTU · PAYPAL)</span>
                       </div>
                       <span className="text-[10px] font-mono font-bold text-sky-300 hidden sm:inline">
                         DANA: {DANA_PAYMENT_CONFIG.accountNumber}
@@ -419,12 +431,21 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                             <button
                               onClick={() => {
                                 soundEngine.playUiClick();
-                                setSelectedTopupPkg(pkg);
+                                setCheckoutProduct({
+                                  id: pkg.id,
+                                  name: pkg.name,
+                                  type: 'coins',
+                                  priceIdr: pkg.priceIdr,
+                                  priceUsd: pkg.priceIdr / 15000,
+                                  coinsAmount: pkg.coins,
+                                  bonusCoins: pkg.bonusCoins,
+                                  description: pkg.description,
+                                });
                               }}
                               className="w-full py-2 px-2.5 rounded-xl bg-gradient-to-b from-[#118eea] to-[#0a66ab] hover:brightness-110 border border-sky-300 text-white font-black text-xs uppercase flex items-center justify-center gap-1 shadow-[0_3px_0_#064e83] active:translate-y-0.5 transition-all cursor-pointer"
                             >
                               <Wallet className="w-3.5 h-3.5" />
-                              <span>BELI VIA DANA</span>
+                              <span>BELI SEKARANG</span>
                             </button>
                           </div>
                         </div>
@@ -701,19 +722,57 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                   ? 'EQUIPPED ✓'
                   : selectedOwned
                     ? 'EQUIP'
-                    : 'BUY'}
+                    : 'BUY (COINS)'}
               </button>
+
+              {!selectedOwned && SERVER_PRODUCTS[selectedItem.id] && (
+                <button
+                  onClick={() => {
+                    soundEngine.playUiClick();
+                    const p = SERVER_PRODUCTS[selectedItem.id];
+                    setCheckoutProduct({
+                      id: p.id,
+                      name: p.name,
+                      type: p.type,
+                      priceIdr: p.priceIdr,
+                      priceUsd: p.priceUsd,
+                      description: selectedItem.description,
+                    });
+                  }}
+                  className="w-full py-1.5 px-3 rounded-xl bg-gradient-to-r from-amber-400 to-yellow-400 hover:from-amber-300 hover:to-yellow-300 border border-amber-200 text-slate-950 font-black text-[11px] sm:text-xs uppercase tracking-wider shadow active:translate-y-0.5 cursor-pointer flex items-center justify-center gap-1"
+                >
+                  <Zap className="w-3.5 h-3.5 fill-slate-950 text-slate-950" />
+                  <span>BELI RESMI (Rp {SERVER_PRODUCTS[selectedItem.id].priceIdr.toLocaleString('id-ID')})</span>
+                </button>
+              )}
             </div>
           </div>
         </div>
       </div>
 
-      {/* DANA PAYMENT MODAL */}
-      {selectedTopupPkg && (
-        <DanaPaymentModal
-          pkg={selectedTopupPkg}
-          onConfirm={handleConfirmDanaTopup}
-          onClose={() => setSelectedTopupPkg(null)}
+      {/* PAYMENT CHECKOUT MODAL */}
+      {checkoutProduct && (
+        <PaymentCheckoutModal
+          product={checkoutProduct}
+          eventState={eventState}
+          onSuccess={(updated) => {
+            onUpdateEventState(updated);
+            setToast({
+              type: 'success',
+              message: 'PEMBAYARAN RESMI DIVERIFIKASI!',
+            });
+            setCheckoutProduct(null);
+          }}
+          onClose={() => setCheckoutProduct(null)}
+        />
+      )}
+
+      {/* TRANSACTION HISTORY MODAL */}
+      {showHistoryModal && (
+        <TransactionHistoryModal
+          eventState={eventState}
+          onUpdateEventState={onUpdateEventState}
+          onClose={() => setShowHistoryModal(false)}
         />
       )}
     </div>
