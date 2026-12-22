@@ -1,13 +1,16 @@
 import * as THREE from 'three';
 import {
+  BotDifficulty,
   CharacterColor,
   CTFFlagInfo,
   DominationTeam,
   FlagTeam,
+  LootRarity,
   SectorHUDInfo,
   WeaponType,
 } from '../types/game';
 import { CharacterRig, createCharacterRig, updateCharacterAnimation } from './character';
+import { createParachuteCanopy, disposeParachuteCanopy } from './battleRoyaleDrop';
 import { PhysicsEngine } from './physics';
 import { WEAPON_CONFIGS } from './weapons';
 
@@ -44,6 +47,18 @@ export interface BotEntity {
   respawnTimer: number;
   hitFlinchTimer: number;
   launchTimer: number;
+  // Battle Royale properties
+  armor?: number;
+  medkits?: number;
+  weaponRarity?: LootRarity;
+  damageMultiplier?: number;
+  aiScanTimer?: number;
+  cachedTarget?: { id: string; pos: THREE.Vector3; dist: number } | null;
+  hasWeapon?: boolean;
+  brDropState?: 'plane' | 'freefall' | 'parachute' | 'grounded';
+  brDropProgress?: number;
+  brGlideDir?: THREE.Vector3;
+  parachuteMesh?: THREE.Group | null;
 }
 
 export interface DominationSpawnOptions {
@@ -63,6 +78,21 @@ export interface CTFBotContext {
   blueFlag: CTFFlagInfo;
   redBasePos: THREE.Vector3;
   blueBasePos: THREE.Vector3;
+}
+
+export interface BattleRoyaleBotContext {
+  centerX: number;
+  centerZ: number;
+  radius: number;
+  nextCenterX: number;
+  nextCenterZ: number;
+  difficulty: BotDifficulty;
+  onTryLoot?: (bot: BotEntity) => void;
+  onNearestLootPos?: (x: number, z: number, weaponsOnly?: boolean) => THREE.Vector3 | null;
+  onZoneDamage?: (bot: BotEntity, amount: number) => void;
+  zoneDps: number;
+  planePos?: THREE.Vector3;
+  planeProgress?: number;
 }
 
 const BOT_NAMES = [
@@ -181,7 +211,12 @@ export class BotManager {
 
       const rig = createCharacterRig(color);
       const name = `${prefix}${BOT_NAMES[i % BOT_NAMES.length]}`;
-      const weapon = gameMode === 'sniper_duel' ? 'sniper' : botWeapons[i % botWeapons.length];
+      const weapon: WeaponType =
+        gameMode === 'sniper_duel'
+          ? 'sniper'
+          : gameMode === 'battle_royale'
+            ? 'pistol'
+            : botWeapons[i % botWeapons.length];
 
       rig.root.position.copy(spawnPos);
       this.scene.add(rig.root);
@@ -216,7 +251,21 @@ export class BotManager {
         respawnTimer: 0,
         hitFlinchTimer: 0,
         launchTimer: 0,
+        armor: gameMode === 'battle_royale' ? 0 : undefined,
+        medkits: gameMode === 'battle_royale' ? 0 : undefined,
+        weaponRarity: gameMode === 'battle_royale' ? 'common' : undefined,
+        damageMultiplier: 1.0,
+        aiScanTimer: Math.random() * 0.25,
+        cachedTarget: null,
+        hasWeapon: gameMode !== 'battle_royale',
+        brDropState: gameMode === 'battle_royale' ? 'plane' : 'grounded',
+        brDropProgress: gameMode === 'battle_royale' ? 0.1 + (i / Math.max(1, count)) * 0.65 : 0,
+        brGlideDir: new THREE.Vector3(Math.random() - 0.5, 0, Math.random() - 0.5).normalize(),
+        parachuteMesh: null,
       };
+      if (gameMode === 'battle_royale') {
+        rig.root.visible = false; // Hidden inside cargo airplane until bot jumps!
+      }
 
       this.bots.push(bot);
     }
@@ -296,7 +345,11 @@ export class BotManager {
       return bestTarget;
     }
 
-    if (this.gameMode === 'ffa' || this.gameMode === 'sniper_duel') {
+    if (
+      this.gameMode === 'ffa' ||
+      this.gameMode === 'sniper_duel' ||
+      this.gameMode === 'battle_royale'
+    ) {
       if (canTargetPlayer) {
         const distToPlayer = bot.position.distanceTo(playerPosition);
         if (distToPlayer < bestDist) {
@@ -395,13 +448,15 @@ export class BotManager {
     canTargetPlayer: boolean,
     onBotFire: (bot: BotEntity, aimDir: THREE.Vector3) => void,
     sectorContext?: SectorBotContext,
-    ctfContext?: CTFBotContext
+    ctfContext?: CTFBotContext,
+    brContext?: BattleRoyaleBotContext
   ): void {
     const isPrep = Boolean(sectorContext?.isPrepPhase);
+    const isBR = this.gameMode === 'battle_royale';
 
     for (const bot of this.bots) {
       if (!bot.isAlive) {
-        if (!isPrep) {
+        if (!isPrep && !isBR) {
           bot.respawnTimer -= delta;
           if (bot.respawnTimer <= 0) {
             this.respawnBot(bot);
@@ -436,7 +491,115 @@ export class BotManager {
         continue;
       }
 
-      const activeTarget = this.findBestTarget(bot, playerPosition, canTargetPlayer);
+      // Battle Royale airplane / freefall / parachute drop animation for bots
+      if (isBR && brContext && bot.brDropState && bot.brDropState !== 'grounded') {
+        if (bot.brDropState === 'plane') {
+          bot.rig.root.visible = false;
+          const pProg = brContext.planeProgress ?? 0;
+          if (brContext.planePos && pProg >= (bot.brDropProgress ?? 0.2)) {
+            bot.brDropState = 'freefall';
+            bot.position.set(
+              brContext.planePos.x + (Math.random() - 0.5) * 3,
+              brContext.planePos.y - 3.5,
+              brContext.planePos.z + (Math.random() - 0.5) * 3
+            );
+            // Glide toward a random POI near the safe zone
+            const angle = Math.random() * Math.PI * 2;
+            const r = 18 + Math.random() * 58;
+            const goalX = brContext.nextCenterX + Math.cos(angle) * r;
+            const goalZ = brContext.nextCenterZ + Math.sin(angle) * r;
+            bot.brGlideDir = new THREE.Vector3(goalX - bot.position.x, 0, goalZ - bot.position.z).normalize();
+            bot.velocity.set(bot.brGlideDir.x * 16, -15, bot.brGlideDir.z * 16);
+            bot.rig.root.visible = true;
+            bot.rig.root.position.copy(bot.position);
+          }
+          continue;
+        }
+
+        if (bot.brDropState === 'freefall') {
+          bot.velocity.x = (bot.brGlideDir?.x ?? 0) * 15;
+          bot.velocity.z = (bot.brGlideDir?.z ?? 0) * 15;
+          bot.velocity.y = -18;
+          bot.position.addScaledVector(bot.velocity, delta);
+          bot.position.x = THREE.MathUtils.clamp(bot.position.x, -98, 98);
+          bot.position.z = THREE.MathUtils.clamp(bot.position.z, -98, 98);
+          bot.rig.root.position.copy(bot.position);
+          bot.rig.root.rotation.y = Math.atan2(-bot.velocity.x, -bot.velocity.z);
+          updateCharacterAnimation(bot.rig, 0, false, 0, bot.animTime, 0, true);
+
+          if (bot.position.y <= 30) {
+            bot.brDropState = 'parachute';
+            const canopyColors = [0xfacc15, 0x38bdf8, 0xf97316, 0x22c55e, 0xec4899, 0xa855f7];
+            const colorHex = canopyColors[Math.floor(Math.random() * canopyColors.length)];
+            const canopy = createParachuteCanopy(colorHex);
+            bot.rig.root.add(canopy);
+            bot.parachuteMesh = canopy;
+          }
+          continue;
+        }
+
+        if (bot.brDropState === 'parachute') {
+          bot.velocity.x = (bot.brGlideDir?.x ?? 0) * 9.5;
+          bot.velocity.z = (bot.brGlideDir?.z ?? 0) * 9.5;
+          bot.velocity.y = -6.8;
+          bot.position.addScaledVector(bot.velocity, delta);
+          bot.position.x = THREE.MathUtils.clamp(bot.position.x, -98, 98);
+          bot.position.z = THREE.MathUtils.clamp(bot.position.z, -98, 98);
+          bot.rig.root.position.copy(bot.position);
+          bot.rig.root.rotation.z = Math.sin(bot.animTime * 2.5) * 0.1;
+          updateCharacterAnimation(bot.rig, 0, false, 0, bot.animTime, 0, false);
+
+          // Check ground landing
+          if (bot.position.y <= 0.35) {
+            bot.position.y = 0.25;
+            bot.velocity.set(0, 0, 0);
+            bot.rig.root.rotation.z = 0;
+            bot.brDropState = 'grounded';
+            if (bot.parachuteMesh) {
+              bot.rig.root.remove(bot.parachuteMesh);
+              disposeParachuteCanopy(bot.parachuteMesh);
+              bot.parachuteMesh = null;
+            }
+          }
+          continue;
+        }
+      }
+
+      // Battle Royale safe zone damage + looting + self-heal
+      let mustMoveToZone = false;
+      if (isBR && brContext) {
+        const dx = bot.position.x - brContext.centerX;
+        const dz = bot.position.z - brContext.centerZ;
+        const distFromCenter = Math.hypot(dx, dz);
+        if (distFromCenter > brContext.radius) {
+          mustMoveToZone = true;
+          brContext.onZoneDamage?.(bot, brContext.zoneDps * delta);
+          if (!bot.isAlive) continue;
+        } else if (distFromCenter > brContext.radius * 0.8) {
+          mustMoveToZone = true;
+        }
+
+        brContext.onTryLoot?.(bot);
+
+        // Bots use medkit when injured and out of immediate close combat
+        if (bot.health < 45 && (bot.medkits || 0) > 0 && Math.random() < delta * 0.35) {
+          bot.medkits = (bot.medkits || 1) - 1;
+          bot.health = Math.min(bot.maxHealth, bot.health + 55);
+        }
+      }
+
+      // Throttled LOS target scans in BR mode for smooth Android 60 FPS
+      let activeTarget: { id: string; pos: THREE.Vector3; dist: number } | null = null;
+      if (isBR) {
+        bot.aiScanTimer = (bot.aiScanTimer ?? 0) - delta;
+        if (bot.aiScanTimer <= 0) {
+          bot.cachedTarget = this.findBestTarget(bot, playerPosition, canTargetPlayer);
+          bot.aiScanTimer = 0.22 + Math.random() * 0.1;
+        }
+        activeTarget = bot.cachedTarget ?? null;
+      } else {
+        activeTarget = this.findBestTarget(bot, playerPosition, canTargetPlayer);
+      }
       const hasLOS = activeTarget !== null;
       const distToTarget = activeTarget ? activeTarget.dist : Infinity;
 
@@ -446,8 +609,30 @@ export class BotManager {
         ((bot.flagTeam === 'red' && ctfContext!.blueFlag.carrierId === bot.id) ||
           (bot.flagTeam === 'blue' && ctfContext!.redFlag.carrierId === bot.id));
 
+      const botCanShoot = !isBR || Boolean(bot.hasWeapon);
+
       // State transitions
-      if (isCarryingEnemyFlag && ctfContext) {
+      if (isBR && brContext && mustMoveToZone) {
+        bot.state = 'objective';
+        bot.targetPos = new THREE.Vector3(brContext.nextCenterX, 0.4, brContext.nextCenterZ);
+      } else if (isBR && brContext && !botCanShoot) {
+        // Unarmed BR bots MUST hunt for a weapon first!
+        const lootPos = brContext.onNearestLootPos?.(bot.position.x, bot.position.z, true);
+        if (lootPos) {
+          bot.state = 'objective';
+          bot.targetPos = lootPos;
+        } else if (bot.stateTimer <= 0) {
+          bot.state = 'patrol';
+          const angle = Math.random() * Math.PI * 2;
+          const r = Math.random() * Math.max(10, brContext.radius * 0.65);
+          bot.targetPos = new THREE.Vector3(
+            brContext.centerX + Math.cos(angle) * r,
+            0.4,
+            brContext.centerZ + Math.sin(angle) * r
+          );
+          bot.stateTimer = 2.5 + Math.random() * 2.0;
+        }
+      } else if (isCarryingEnemyFlag && ctfContext) {
         bot.state = 'objective';
         bot.targetPos = this.pickCTFObjectivePosition(bot, ctfContext);
       } else if (
@@ -460,10 +645,26 @@ export class BotManager {
       ) {
         bot.state = 'flee';
         bot.targetPos = activeTarget.pos.clone();
-      } else if (hasLOS && activeTarget) {
+      } else if (hasLOS && activeTarget && botCanShoot) {
         bot.state = 'attack';
         bot.targetEntityId = activeTarget.id;
         bot.targetPos = activeTarget.pos.clone();
+      } else if (isBR && brContext && bot.weapon === 'pistol' && brContext.onNearestLootPos) {
+        const lootPos = brContext.onNearestLootPos(bot.position.x, bot.position.z, false);
+        if (lootPos) {
+          bot.state = 'objective';
+          bot.targetPos = lootPos;
+        } else if (bot.stateTimer <= 0) {
+          bot.state = 'patrol';
+          const angle = Math.random() * Math.PI * 2;
+          const r = Math.random() * Math.max(8, brContext.radius * 0.72);
+          bot.targetPos = new THREE.Vector3(
+            brContext.centerX + Math.cos(angle) * r,
+            0.4,
+            brContext.centerZ + Math.sin(angle) * r
+          );
+          bot.stateTimer = 3.5 + Math.random() * 3.0;
+        }
       } else if (this.gameMode === 'sector_domination' && sectorContext) {
         bot.state = 'objective';
         if (bot.stateTimer <= 0 || !bot.targetPos) {
@@ -484,7 +685,15 @@ export class BotManager {
         bot.stateTimer = 4.0;
       } else if (bot.stateTimer <= 0) {
         bot.state = 'patrol';
-        if (this.waypoints.length > 0) {
+        if (isBR && brContext) {
+          const angle = Math.random() * Math.PI * 2;
+          const r = Math.random() * Math.max(8, brContext.radius * 0.75);
+          bot.targetPos = new THREE.Vector3(
+            brContext.centerX + Math.cos(angle) * r,
+            0.4,
+            brContext.centerZ + Math.sin(angle) * r
+          );
+        } else if (this.waypoints.length > 0) {
           const wp = this.waypoints[Math.floor(Math.random() * this.waypoints.length)];
           bot.targetPos = wp.clone().add(new THREE.Vector3((Math.random() - 0.5) * 6, 0, (Math.random() - 0.5) * 6));
         }
@@ -514,11 +723,15 @@ export class BotManager {
         moveDir.addScaledVector(forward, forwardWeight);
         moveDir.addScaledVector(right, bot.strafeDir * 0.9);
 
-        if (bot.fireCooldown <= 0 && bot.launchTimer <= 0) {
+        if (botCanShoot && bot.fireCooldown <= 0 && bot.launchTimer <= 0) {
           const cfg = WEAPON_CONFIGS[bot.weapon];
-          bot.fireCooldown = (1 / cfg.fireRate) * 2.4 + 0.3 + Math.random() * 0.4;
+          const diff = isBR && brContext ? brContext.difficulty : 'normal';
+          const rateFactor = diff === 'easy' ? 3.2 : diff === 'hard' ? 1.8 : 2.4;
+          const spreadFactor = diff === 'easy' ? 0.085 : diff === 'hard' ? 0.028 : 0.048;
 
-          const spread = cfg.spread * 3.5 + 0.045;
+          bot.fireCooldown = (1 / cfg.fireRate) * rateFactor + 0.25 + Math.random() * 0.35;
+
+          const spread = cfg.spread * 3.0 + spreadFactor;
           const spreadAim = aimVector.clone().add(new THREE.Vector3(
             (Math.random() - 0.5) * spread,
             (Math.random() - 0.5) * spread,
@@ -656,6 +869,11 @@ export class BotManager {
 
   public clear(): void {
     for (const bot of this.bots) {
+      if (bot.parachuteMesh) {
+        bot.rig.root.remove(bot.parachuteMesh);
+        disposeParachuteCanopy(bot.parachuteMesh);
+        bot.parachuteMesh = null;
+      }
       this.scene.remove(bot.rig.root);
       const disposedMats = new Set<THREE.Material>();
       bot.rig.root.traverse((child) => {

@@ -2,6 +2,11 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { soundEngine } from '../audio/SoundEngine';
 import {
+  BackpackState,
+  BattleRoyaleState,
+  BotDifficulty,
+  BRDropPhase,
+  BREliminationBanner,
   CharacterColor,
   CTFState,
   DamageIndicator,
@@ -11,12 +16,27 @@ import {
   GameSettings,
   HitMarkerState,
   KillFeedEntry,
+  LootItem,
   MinimapSnapshot,
   PlayerStats,
   SectorDominationState,
   TeamScoreState,
   WeaponType,
 } from '../types/game';
+import {
+  BattleRoyaleDropPlane,
+  createParachuteCanopy,
+  disposeParachuteCanopy,
+} from './battleRoyaleDrop';
+import {
+  BattleRoyaleLootManager,
+  createStarterBackpack,
+  createWeaponInventoryEntry,
+  isWeaponCategory,
+  LOOT_RARITIES,
+} from './battleRoyaleLoot';
+import { BR_POI_LABELS } from './battleRoyaleMap';
+import { BattleRoyaleZoneManager } from './battleRoyaleZone';
 import { BotEntity, BotManager } from './botAI';
 import { CaptureTheFlagManager } from './captureTheFlag';
 import { createEliminationRagdoll, RagdollPart } from './character';
@@ -57,6 +77,20 @@ export interface GameEngineCallbacks {
   onSectorDominationUpdate?: (state: SectorDominationState) => void;
   onCTFUpdate?: (state: CTFState) => void;
   onTeamScoreUpdate?: (state: TeamScoreState) => void;
+  onBattleRoyaleUpdate?: (state: BattleRoyaleState) => void;
+  onBattleRoyaleEnd?: (info: {
+    victory: boolean;
+    placement: number;
+    totalPlayers: number;
+    realPlayerCount: number;
+    botCount: number;
+    eliminations: number;
+    damageDealt: number;
+    survivalTime: number;
+    killerName: string | null;
+    botDifficulty: BotDifficulty;
+  }) => void;
+  onBRInventoryToggle?: () => void;
   onAutoAimLock?: (locked: boolean) => void;
   onMinimapUpdate?: (snapshot: MinimapSnapshot) => void;
   onCrouchChange?: (crouching: boolean) => void;
@@ -98,7 +132,38 @@ export class GameEngine {
   private sectorManager: SectorDominationManager | null = null;
   private ctfManager: CaptureTheFlagManager | null = null;
   private vehicleManager: ExplosiveVehicleManager | null = null;
+  private brLootManager: BattleRoyaleLootManager | null = null;
+  private brZoneManager: BattleRoyaleZoneManager | null = null;
+  private brDropPlane: BattleRoyaleDropPlane | null = null;
+  private brPlayerParachute: THREE.Group | null = null;
   private decorativeMeshes: THREE.Mesh[] = [];
+
+  // Battle Royale Runtime State
+  private brBotDifficulty: BotDifficulty = 'normal';
+  private brDropPhase: BRDropPhase = 'grounded';
+  private brPlaneCamYaw: number = 0;
+  private brPlaneCamPitch: number = -0.38;
+  private brDropSwirlTime: number = 0;
+  private brAutoLootTimer: number = 0;
+  private brBackpack: BackpackState = createStarterBackpack();
+  private brArmor: number = 0;
+  private brMaxArmor: number = 100;
+  private brIsHealing: boolean = false;
+  private brHealTimer: number = 0;
+  private brHealDuration: number = 2.2;
+  private brMatchTimer: number = 0;
+  private brHudTimer: number = 0;
+  private brZoneDmgAccum: number = 0;
+  private brLastElimination: BREliminationBanner | null = null;
+  private brKillerName: string | null = null;
+  private brPlacement: number = 10;
+  private brTotalPlayers: number = 10;
+  private brActiveGrenades: {
+    mesh: THREE.Mesh;
+    pos: THREE.Vector3;
+    vel: THREE.Vector3;
+    fuse: number;
+  }[] = [];
 
   // Game Configuration
   private currentMapId: string = 'prism';
@@ -213,14 +278,16 @@ export class GameEngine {
     initialMap: string = 'prism',
     gameMode: GameMode = 'ffa',
     playerColor: CharacterColor = 'cyan',
-    dominationTeam: DominationTeam = 'invaders'
+    dominationTeam: DominationTeam = 'invaders',
+    botDifficulty: BotDifficulty = 'normal'
   ) {
     this.container = container;
     this.callbacks = callbacks;
     this.settings = settings;
-    this.currentMapId = initialMap;
+    this.currentMapId = gameMode === 'battle_royale' ? 'chroma_island' : initialMap;
     this.gameMode = gameMode;
     this.dominationTeam = dominationTeam;
+    this.brBotDifficulty = botDifficulty;
     this.flagTeam =
       gameMode === 'team' || gameMode === 'ctf'
         ? playerColor === 'blue'
@@ -247,7 +314,7 @@ export class GameEngine {
       settings.fov,
       width / height,
       0.1,
-      400
+      gameMode === 'battle_royale' ? 560 : 400
     );
 
     // Avoid creating & destroying an extra temporary WebGL2 context (can trigger GPU/Chromium crashes on mobile)
@@ -296,9 +363,10 @@ export class GameEngine {
   private initScene(): void {
     const map = MAPS[this.currentMapId] || MAPS.prism;
 
+    const isBR = this.gameMode === 'battle_royale';
     this.scene.background = new THREE.Color(map.skyColor);
-    // Push horizon fog back so the active arena is crisp, vivid, and never hazy or gloomy
-    this.scene.fog = new THREE.Fog(map.skyColor, 95, 340);
+    // Push horizon fog back so the active arena (and aerial plane drop) stays vivid and clear
+    this.scene.fog = new THREE.Fog(map.skyColor, isBR ? 140 : 95, isBR ? 460 : 340);
 
     // 1. Ambient Light - restrained so shadows stay rich and geometric facets pop
     const ambientLight = new THREE.AmbientLight(0xffffff, 0.28);
@@ -310,13 +378,14 @@ export class GameEngine {
 
     // 3. Sun Key Light - warm crisp sunlight creating vibrant highlights
     const dirLight = new THREE.DirectionalLight(map.sunColor, 1.15);
-    dirLight.position.set(35, 65, 30);
-    dirLight.shadow.camera.left = -48;
-    dirLight.shadow.camera.right = 48;
-    dirLight.shadow.camera.top = 48;
-    dirLight.shadow.camera.bottom = -48;
+    dirLight.position.set(isBR ? 65 : 35, isBR ? 115 : 65, isBR ? 55 : 30);
+    const sc = isBR ? 115 : 48;
+    dirLight.shadow.camera.left = -sc;
+    dirLight.shadow.camera.right = sc;
+    dirLight.shadow.camera.top = sc;
+    dirLight.shadow.camera.bottom = -sc;
     dirLight.shadow.camera.near = 2;
-    dirLight.shadow.camera.far = 165;
+    dirLight.shadow.camera.far = isBR ? 280 : 165;
     dirLight.shadow.bias = -0.0008;
     this.sunLight = dirLight;
     this.scene.add(dirLight);
@@ -630,6 +699,26 @@ export class GameEngine {
         this.callbacks.onCrouchChange?.(true);
       }
     }
+
+    if (this.gameMode === 'battle_royale') {
+      if (this.brDropPhase === 'plane' && (e.code === 'Space' || e.code === 'KeyF')) {
+        e.preventDefault();
+        this.jumpFromPlane();
+        return;
+      }
+      if (this.brDropPhase === 'freefall' && (e.code === 'Space' || e.code === 'KeyF')) {
+        e.preventDefault();
+        this.deployParachute();
+        return;
+      }
+      if (e.code === 'KeyE') this.pickupNearbyLoot();
+      if (e.code === 'KeyG') this.throwGrenade();
+      if (e.code === 'KeyH') this.useMedkit();
+      if (e.code === 'KeyB' || e.code === 'Tab') {
+        e.preventDefault();
+        this.callbacks.onBRInventoryToggle?.();
+      }
+    }
   };
 
   private handleKeyUp = (e: KeyboardEvent): void => {
@@ -651,6 +740,14 @@ export class GameEngine {
 
     this.lastMousePos = { x: e.clientX, y: e.clientY };
 
+    // During BR airborne phases, drag freely rotates camera without forcing pointer lock or shooting
+    if (this.gameMode === 'battle_royale' && this.brDropPhase !== 'grounded') {
+      if (e.button === 0 || e.button === 2) {
+        this.isMouseDown = true;
+      }
+      return;
+    }
+
     if (!this.isPointerLocked) {
       this.requestPointerLock();
     }
@@ -671,6 +768,7 @@ export class GameEngine {
     if (e.button === 0) {
       this.isMouseDown = false;
     } else if (e.button === 2) {
+      this.isMouseDown = false;
       this.isAimingDownSights = false;
       this.callbacks.onAdsChange?.(false);
     }
@@ -700,8 +798,19 @@ export class GameEngine {
 
     const sensScale = this.getLookSensitivityMultiplier();
     const sens = this.settings.mouseSensitivity * 0.0022 * sensScale;
-    this.playerYaw -= moveX * sens;
     const yMultiplier = (this.settings.invertY ? -1 : 1) * (this.settings.verticalSensitivity ?? 1.0);
+
+    if (this.gameMode === 'battle_royale' && this.brDropPhase === 'plane') {
+      this.brPlaneCamYaw -= moveX * sens * 1.45;
+      this.brPlaneCamPitch = THREE.MathUtils.clamp(
+        this.brPlaneCamPitch - moveY * sens * yMultiplier * 1.35,
+        -1.35,
+        0.32
+      );
+      return;
+    }
+
+    this.playerYaw -= moveX * sens;
     this.playerPitch -= moveY * sens * yMultiplier;
 
     // Clamp pitch between straight down and straight up
@@ -718,6 +827,16 @@ export class GameEngine {
 
   private handleWheel = (e: WheelEvent): void => {
     if (this.isPaused || this.isMatchOver || this.gameMode === 'sniper_duel') return;
+    if (this.gameMode === 'battle_royale') {
+      if (this.brDropPhase !== 'grounded' || this.brBackpack.weapons.length <= 1) return;
+      const len = this.brBackpack.weapons.length;
+      const nextIdx =
+        e.deltaY > 0
+          ? (this.brBackpack.activeWeaponIndex + 1) % len
+          : (this.brBackpack.activeWeaponIndex - 1 + len) % len;
+      this.equipBRWeaponSlot(nextIdx);
+      return;
+    }
     const weapons: WeaponType[] = ['rifle', 'pistol', 'shotgun', 'sniper', 'rocket'];
     const idx = weapons.indexOf(this.activeWeapon);
     if (e.deltaY > 0) {
@@ -855,6 +974,11 @@ export class GameEngine {
 
   public switchWeapon(type: WeaponType): void {
     if (this.gameMode === 'sniper_duel' && type !== 'sniper') return;
+    if (this.gameMode === 'battle_royale') {
+      const idx = this.brBackpack.weapons.findIndex((w) => w.weaponType === type);
+      if (idx === -1) return;
+      this.brBackpack.activeWeaponIndex = idx;
+    }
     if (this.activeWeapon === type || this.isReloading || this.isPaused || this.isMatchOver) return;
     this.activeWeapon = type;
 
@@ -892,11 +1016,24 @@ export class GameEngine {
 
   public reload(): void {
     if (this.isPaused || this.isMatchOver) return;
+    if (
+      this.gameMode === 'battle_royale' &&
+      (this.brDropPhase !== 'grounded' || this.brBackpack.weapons.length === 0)
+    ) {
+      return;
+    }
     const cfg = WEAPON_CONFIGS[this.activeWeapon];
     if (this.currentAmmo[this.activeWeapon] >= cfg.magSize || this.isReloading) return;
+    if (this.gameMode === 'battle_royale' && this.brBackpack.ammoReserve[this.activeWeapon] <= 0) {
+      return;
+    }
 
     this.isReloading = true;
-    this.reloadTimer = cfg.reloadTime;
+    const activeBrWep =
+      this.gameMode === 'battle_royale'
+        ? this.brBackpack.weapons[this.brBackpack.activeWeaponIndex]
+        : undefined;
+    this.reloadTimer = cfg.reloadTime * (activeBrWep?.reloadMultiplier ?? 1);
     this.isAimingDownSights = false; // Drop ADS during reload so reload motion is prominent
     this.callbacks.onAdsChange?.(false);
     if (
@@ -1081,11 +1218,48 @@ export class GameEngine {
     const evState = loadEventState();
     if (this.gameMode === 'sniper_duel') {
       this.activeWeapon = 'sniper';
+    } else if (this.gameMode === 'battle_royale') {
+      // Start UNARMED inside the flying cargo airplane!
+      this.activeWeapon = 'pistol';
+      this.weaponRig.visible = false;
+      this.brBackpack = createStarterBackpack();
+      this.brArmor = 0;
+      this.brIsHealing = false;
+      this.brHealTimer = 0;
+      this.brMatchTimer = 0;
+      this.brHudTimer = 0;
+      this.brZoneDmgAccum = 0;
+      this.brLastElimination = null;
+      this.brKillerName = null;
+      this.brPlacement = 10;
+      this.brTotalPlayers = 10;
+      this.brDropPhase = 'plane';
+      this.brDropSwirlTime = 0;
+      this.brAutoLootTimer = 0;
+      this.clearBRGrenades();
+      this.clearBRPlayerParachute();
+      this.brDropPlane?.dispose();
+      this.brLootManager?.dispose();
+      this.brZoneManager?.dispose();
+      this.brLootManager = new BattleRoyaleLootManager(this.scene);
+      this.brZoneManager = new BattleRoyaleZoneManager(this.scene, () => {
+        soundEngine.playPlayerHurt();
+      });
+      this.brDropPlane = new BattleRoyaleDropPlane(this.scene);
+      this.playerPos.copy(this.brDropPlane.position);
+      this.playerYaw = this.brDropPlane.route.yaw;
+      this.playerPitch = -0.35;
+      this.brPlaneCamYaw = this.brDropPlane.route.yaw;
+      this.brPlaneCamPitch = -0.38;
     } else if (evState.equippedWeapon && WEAPON_CONFIGS[evState.equippedWeapon]) {
       this.activeWeapon = evState.equippedWeapon;
     }
+    const showWeaponModel =
+      this.gameMode !== 'battle_royale' ||
+      (this.brDropPhase === 'grounded' && this.brBackpack.weapons.length > 0);
+    this.weaponRig.visible = showWeaponModel;
     Object.entries(this.weaponModels).forEach(([wType, model]) => {
-      if (model) model.visible = wType === this.activeWeapon;
+      if (model) model.visible = showWeaponModel && wType === this.activeWeapon;
     });
     this.callbacks.onAdsChange?.(false);
 
@@ -1119,6 +1293,10 @@ export class GameEngine {
           playerTeam: this.flagTeam,
         });
       }
+    } else if (this.gameMode === 'battle_royale') {
+      // 1 Real Player + 9 AI Bots = 10 Total Players
+      this.botManager.spawnBots(9, this.playerColor, this.gameMode);
+      this.callbacks.onBattleRoyaleUpdate?.(this.getBattleRoyaleState());
     } else {
       this.botManager.spawnBots(8, this.playerColor, this.gameMode);
     }
@@ -1246,6 +1424,31 @@ export class GameEngine {
         })
       : undefined;
 
+    const safeZone =
+      this.gameMode === 'battle_royale' && this.brZoneManager
+        ? {
+            centerX: this.brZoneManager.centerX,
+            centerZ: this.brZoneManager.centerZ,
+            radius: this.brZoneManager.radius,
+            nextCenterX: this.brZoneManager.nextCenterX,
+            nextCenterZ: this.brZoneManager.nextCenterZ,
+            nextRadius: this.brZoneManager.nextRadius,
+            isShrinking: this.brZoneManager.isShrinking,
+            boundsSize: 220,
+          }
+        : undefined;
+
+    const poiLabels = this.gameMode === 'battle_royale' ? BR_POI_LABELS : undefined;
+    const nearbyLootDots =
+      this.gameMode === 'battle_royale' && this.brLootManager
+        ? this.brLootManager.findNearbyLootDots(this.playerPos.x, this.playerPos.z, 36)
+        : undefined;
+
+    const planeRoute =
+      this.gameMode === 'battle_royale' && this.brDropPlane && this.brDropPlane.active
+        ? this.brDropPlane.getMinimapInfo()
+        : undefined;
+
     return {
       playerX: this.playerPos.x,
       playerZ: this.playerPos.z,
@@ -1253,7 +1456,486 @@ export class GameEngine {
       entities,
       sectors,
       ctfFlags,
+      safeZone,
+      poiLabels,
+      nearbyLootDots,
+      planeRoute,
     };
+  }
+
+  public jumpFromPlane(): void {
+    if (this.gameMode !== 'battle_royale' || this.brDropPhase !== 'plane') return;
+    this.brDropPhase = 'freefall';
+    if (this.brDropPlane) {
+      this.playerPos.set(
+        this.brDropPlane.position.x,
+        this.brDropPlane.position.y - 4.0,
+        this.brDropPlane.position.z
+      );
+      this.playerYaw = this.brPlaneCamYaw;
+    }
+    this.playerPitch = -0.78; // Thrilling dive angle looking down at Chroma Island
+    this.playerVel.set(0, -16, 0);
+    this.weaponRig.visible = false;
+    soundEngine.playUiClick();
+    this.callbacks.onBattleRoyaleUpdate?.(this.getBattleRoyaleState());
+  }
+
+  public deployParachute(): void {
+    if (this.gameMode !== 'battle_royale' || this.brDropPhase !== 'freefall') return;
+    this.brDropPhase = 'parachute';
+    this.clearBRPlayerParachute();
+    const canopy = createParachuteCanopy(0xfacc15);
+    this.scene.add(canopy);
+    this.brPlayerParachute = canopy;
+    this.playerPitch = -0.45;
+    soundEngine.playReload();
+    this.callbacks.onBattleRoyaleUpdate?.(this.getBattleRoyaleState());
+  }
+
+  private clearBRPlayerParachute(): void {
+    if (this.brPlayerParachute) {
+      this.scene.remove(this.brPlayerParachute);
+      disposeParachuteCanopy(this.brPlayerParachute);
+      this.brPlayerParachute = null;
+    }
+  }
+
+  private updateBRDropPhase(delta: number): void {
+    if (this.brDropPlane) {
+      this.brDropPlane.update(delta);
+    }
+
+    // Touch look during airplane orbit, skydive, and parachute
+    if (this.mobileLook.x !== 0 || this.mobileLook.y !== 0) {
+      const touchSens = this.settings.touchSensitivity * 0.0032;
+      if (this.brDropPhase === 'plane') {
+        this.brPlaneCamYaw -= this.mobileLook.x * touchSens * 1.25;
+        this.brPlaneCamPitch = THREE.MathUtils.clamp(
+          this.brPlaneCamPitch - this.mobileLook.y * touchSens * 1.15,
+          -1.35,
+          0.32
+        );
+      } else {
+        this.playerYaw -= this.mobileLook.x * touchSens;
+        this.playerPitch = THREE.MathUtils.clamp(
+          this.playerPitch - this.mobileLook.y * touchSens,
+          -1.25,
+          -0.12
+        );
+      }
+      this.mobileLook.x = 0;
+      this.mobileLook.y = 0;
+    }
+
+    // Read steering inputs
+    const forward = new THREE.Vector3(-Math.sin(this.playerYaw), 0, -Math.cos(this.playerYaw));
+    const right = new THREE.Vector3(Math.cos(this.playerYaw), 0, -Math.sin(this.playerYaw));
+    const steer = new THREE.Vector3();
+    const kb = this.getKeyBindings();
+    if (this.keys[kb.forward] || this.keys['ArrowUp']) steer.add(forward);
+    if (this.keys[kb.backward] || this.keys['ArrowDown']) steer.sub(forward);
+    if (this.keys[kb.left] || this.keys['ArrowLeft']) steer.sub(right);
+    if (this.keys[kb.right] || this.keys['ArrowRight']) steer.add(right);
+    if (Math.hypot(this.mobileMove.x, this.mobileMove.y) > 0.05) {
+      steer.addScaledVector(right, this.mobileMove.x);
+      steer.addScaledVector(forward, -this.mobileMove.y);
+    }
+    if (steer.lengthSq() > 0) steer.normalize();
+
+    if (this.brDropPhase === 'plane' && this.brDropPlane) {
+      this.playerPos.copy(this.brDropPlane.position);
+      // 360-degree player-controlled orbit camera around the cargo airplane
+      const dist = 28;
+      const cosP = Math.cos(this.brPlaneCamPitch);
+      const sinP = Math.sin(this.brPlaneCamPitch);
+      const desiredCamPos = new THREE.Vector3(
+        this.brDropPlane.position.x + Math.sin(this.brPlaneCamYaw) * cosP * dist,
+        Math.max(24, this.brDropPlane.position.y - sinP * dist + 2.5),
+        this.brDropPlane.position.z + Math.cos(this.brPlaneCamYaw) * cosP * dist
+      );
+      this.camera.position.lerp(desiredCamPos, Math.min(1, delta * 14));
+      this.camera.lookAt(
+        this.brDropPlane.position.x,
+        this.brDropPlane.position.y - 1.5,
+        this.brDropPlane.position.z
+      );
+      this.weaponRig.visible = false;
+
+      // Auto-eject near end of island flight path
+      if (this.brDropPlane.progress >= 0.88) {
+        this.jumpFromPlane();
+      }
+      return;
+    }
+
+    this.brDropSwirlTime += delta;
+    if (this.brDropPhase === 'freefall') {
+      const horizSpeed = 24;
+      this.playerPos.x += steer.x * horizSpeed * delta;
+      this.playerPos.z += steer.z * horizSpeed * delta;
+      this.playerPos.y -= 19 * delta;
+      this.playerPos.x = THREE.MathUtils.clamp(this.playerPos.x, -98, 98);
+      this.playerPos.z = THREE.MathUtils.clamp(this.playerPos.z, -98, 98);
+
+      // Dynamic dive camera with subtle wind shake
+      const swayX = Math.sin(this.brDropSwirlTime * 12) * 0.14;
+      this.camera.position.set(this.playerPos.x + swayX, this.playerPos.y + 1.8, this.playerPos.z);
+      const euler = new THREE.Euler(this.playerPitch, this.playerYaw, steer.x * -0.06, 'YXZ');
+      this.camera.quaternion.setFromEuler(euler);
+
+      if (this.playerPos.y <= 30) {
+        this.deployParachute();
+      }
+      return;
+    }
+
+    if (this.brDropPhase === 'parachute') {
+      const glideSpeed = 14.5;
+      this.playerPos.x += steer.x * glideSpeed * delta;
+      this.playerPos.z += steer.z * glideSpeed * delta;
+      this.playerPos.y -= 7.2 * delta;
+      this.playerPos.x = THREE.MathUtils.clamp(this.playerPos.x, -98, 98);
+      this.playerPos.z = THREE.MathUtils.clamp(this.playerPos.z, -98, 98);
+
+      // Canopy floats overhead & sways gently
+      if (this.brPlayerParachute) {
+        this.brPlayerParachute.position.set(this.playerPos.x, this.playerPos.y + 1.2, this.playerPos.z);
+        this.brPlayerParachute.rotation.y = this.playerYaw;
+        this.brPlayerParachute.rotation.z = Math.sin(this.brDropSwirlTime * 2.4) * 0.08 - steer.x * 0.14;
+      }
+
+      // Slightly pulled-back view so player sees canopy shadow & landing spot clearly
+      const camBack = new THREE.Vector3(
+        this.playerPos.x + Math.sin(this.playerYaw) * 5.2,
+        this.playerPos.y + 2.8,
+        this.playerPos.z + Math.cos(this.playerYaw) * 5.2
+      );
+      this.camera.position.lerp(camBack, Math.min(1, delta * 9));
+      const euler = new THREE.Euler(this.playerPitch, this.playerYaw, Math.sin(this.brDropSwirlTime * 2.2) * 0.025, 'YXZ');
+      this.camera.quaternion.setFromEuler(euler);
+
+      // Touchdown check (ground slab at y=0, or building roof)
+      const groundCheck = this.physics.moveEntity(
+        this.playerPos.clone(),
+        new THREE.Vector3(0, -1, 0),
+        0.34,
+        1.75,
+        delta,
+        0
+      );
+      if (this.playerPos.y <= 0.35 || groundCheck.isGrounded) {
+        this.playerPos.y = Math.max(0.15, groundCheck.newPosition.y);
+        this.playerVel.set(0, 0, 0);
+        this.playerPitch = 0;
+        this.brDropPhase = 'grounded';
+        this.clearBRPlayerParachute();
+        this.weaponRig.visible = this.brBackpack.weapons.length > 0;
+        soundEngine.playReload();
+        this.callbacks.onBattleRoyaleUpdate?.(this.getBattleRoyaleState());
+      }
+    }
+  }
+
+  public getBattleRoyaleState(): BattleRoyaleState {
+    const bots = this.botManager.getBots();
+    const aliveBots = bots.filter((b) => b.isAlive).length;
+    const aliveRealPlayers = this.isPlayerAlive ? 1 : 0;
+    const safeZone = this.brZoneManager
+      ? this.brZoneManager.getState(this.playerPos.x, this.playerPos.z)
+      : {
+          phase: 1,
+          maxPhases: 5,
+          centerX: 0,
+          centerZ: 0,
+          radius: 110,
+          nextCenterX: 0,
+          nextCenterZ: 0,
+          nextRadius: 72,
+          isShrinking: false,
+          countdown: 25,
+          damagePerSecond: 2,
+          playerOutsideZone: false,
+        };
+    const nearbyLoot =
+      this.brLootManager && this.isPlayerAlive
+        ? this.brLootManager.findNearestLoot(
+            this.playerPos.x,
+            this.playerPos.y,
+            this.playerPos.z,
+            4.2
+          )
+        : null;
+
+    this.brBackpack.usedSlots = Math.min(
+      this.brBackpack.maxSlots,
+      this.brBackpack.weapons.length +
+        (this.brBackpack.medkits > 0 ? 1 : 0) +
+        (this.brBackpack.armorPlates > 0 ? 1 : 0) +
+        (this.brBackpack.grenades > 0 ? 1 : 0)
+    );
+
+    return {
+      aliveCount: aliveBots + aliveRealPlayers,
+      totalPlayers: this.brTotalPlayers,
+      realPlayerCount: 1,
+      botCount: 9,
+      aliveRealPlayers,
+      aliveBots,
+      eliminations: this.stats.kills,
+      damageDealt: Math.round(this.stats.damageDealt),
+      survivalTime: Math.round(this.brMatchTimer),
+      matchTimer: Math.round(this.brMatchTimer),
+      armor: Math.round(this.brArmor),
+      maxArmor: this.brMaxArmor,
+      isHealing: this.brIsHealing,
+      healProgress: this.brIsHealing
+        ? Math.max(0, Math.min(1, 1 - this.brHealTimer / this.brHealDuration))
+        : 0,
+      safeZone,
+      backpack: {
+        ...this.brBackpack,
+        weapons: [...this.brBackpack.weapons],
+        ammoReserve: { ...this.brBackpack.ammoReserve },
+      },
+      nearbyLoot,
+      lastElimination: this.brLastElimination,
+      botDifficulty: this.brBotDifficulty,
+      matchActive: !this.isMatchOver,
+      isVictory: this.isMatchOver && this.isPlayerAlive && aliveBots === 0,
+      placement: this.brPlacement,
+      killerName: this.brKillerName,
+      dropPhase: this.brDropPhase,
+      altitude: Math.max(0, Math.round(this.playerPos.y)),
+      planeProgress: this.brDropPlane ? this.brDropPlane.progress : 1,
+      hasWeapon: this.brBackpack.weapons.length > 0,
+    };
+  }
+
+  public pickupNearbyLoot(): boolean {
+    if (this.gameMode !== 'battle_royale' || !this.brLootManager || !this.isPlayerAlive || this.isMatchOver) {
+      return false;
+    }
+    const nearest = this.brLootManager.findNearestLoot(
+      this.playerPos.x,
+      this.playerPos.y,
+      this.playerPos.z,
+      4.2
+    );
+    if (!nearest) return false;
+    const picked = this.brLootManager.pickupItem(nearest.id);
+    if (!picked) return false;
+
+    if (isWeaponCategory(picked.category)) {
+      const entry = createWeaponInventoryEntry(picked.category, picked.rarity, picked.id);
+      if (this.brBackpack.weapons.length >= 3) {
+        const dropIdx = this.brBackpack.activeWeaponIndex;
+        const dropped = this.brBackpack.weapons[dropIdx];
+        if (dropped) {
+          this.brLootManager.dropWeapon(
+            dropped,
+            this.playerPos.x + 1.1,
+            this.playerPos.y + 1.0,
+            this.playerPos.z
+          );
+        }
+        this.brBackpack.weapons[dropIdx] = entry;
+      } else {
+        this.brBackpack.weapons.push(entry);
+        this.brBackpack.activeWeaponIndex = this.brBackpack.weapons.length - 1;
+      }
+      // Bonus starting mag ammo when looting a weapon
+      this.brBackpack.ammoReserve[entry.weaponType] =
+        (this.brBackpack.ammoReserve[entry.weaponType] || 0) +
+        WEAPON_CONFIGS[entry.weaponType].magSize;
+      this.activeWeapon = entry.weaponType;
+      this.weaponRig.visible = true;
+      Object.entries(this.weaponModels).forEach(([wType, model]) => {
+        if (model) model.visible = wType === this.activeWeapon;
+      });
+      this.callbacks.onWeaponChange(this.activeWeapon);
+      this.callbacks.onAmmoUpdate(
+        this.currentAmmo[this.activeWeapon],
+        WEAPON_CONFIGS[this.activeWeapon].magSize,
+        false
+      );
+    } else if (picked.category === 'ammo' && picked.weaponType) {
+      this.brBackpack.ammoReserve[picked.weaponType] =
+        (this.brBackpack.ammoReserve[picked.weaponType] || 0) + picked.quantity;
+    } else if (picked.category === 'medkit') {
+      this.brBackpack.medkits = Math.min(5, this.brBackpack.medkits + picked.quantity);
+    } else if (picked.category === 'armor') {
+      this.brBackpack.armorPlates = Math.min(4, this.brBackpack.armorPlates + picked.quantity);
+      if (this.brArmor < this.brMaxArmor) {
+        this.applyArmorPlate();
+      }
+    } else if (picked.category === 'grenade') {
+      this.brBackpack.grenades = Math.min(5, this.brBackpack.grenades + picked.quantity);
+    }
+
+    soundEngine.playReload();
+    this.callbacks.onBattleRoyaleUpdate?.(this.getBattleRoyaleState());
+    return true;
+  }
+
+  public useMedkit(): boolean {
+    if (
+      this.gameMode !== 'battle_royale' ||
+      !this.isPlayerAlive ||
+      this.isMatchOver ||
+      this.brIsHealing
+    ) {
+      return false;
+    }
+    if (this.brBackpack.medkits <= 0 || this.playerHealth >= this.playerMaxHealth) return false;
+    this.brIsHealing = true;
+    this.brHealTimer = this.brHealDuration;
+    this.callbacks.onBattleRoyaleUpdate?.(this.getBattleRoyaleState());
+    return true;
+  }
+
+  public applyArmorPlate(): boolean {
+    if (
+      this.gameMode !== 'battle_royale' ||
+      !this.isPlayerAlive ||
+      this.isMatchOver ||
+      this.brBackpack.armorPlates <= 0 ||
+      this.brArmor >= this.brMaxArmor
+    ) {
+      return false;
+    }
+    this.brBackpack.armorPlates -= 1;
+    this.brArmor = Math.min(this.brMaxArmor, this.brArmor + 50);
+    soundEngine.playReload();
+    this.callbacks.onBattleRoyaleUpdate?.(this.getBattleRoyaleState());
+    return true;
+  }
+
+  public equipBRWeaponSlot(slotIndex: number): void {
+    if (this.gameMode !== 'battle_royale') return;
+    const wep = this.brBackpack.weapons[slotIndex];
+    if (!wep) return;
+    this.brBackpack.activeWeaponIndex = slotIndex;
+    this.isReloading = false;
+    this.activeWeapon = wep.weaponType;
+    Object.entries(this.weaponModels).forEach(([wType, model]) => {
+      if (model) model.visible = wType === this.activeWeapon;
+    });
+    this.callbacks.onWeaponChange(this.activeWeapon);
+    this.callbacks.onAmmoUpdate(
+      this.currentAmmo[this.activeWeapon],
+      WEAPON_CONFIGS[this.activeWeapon].magSize,
+      false
+    );
+    this.callbacks.onBattleRoyaleUpdate?.(this.getBattleRoyaleState());
+  }
+
+  public dropBRWeaponSlot(slotIndex: number): void {
+    if (this.gameMode !== 'battle_royale' || !this.brLootManager) return;
+    if (this.brBackpack.weapons.length <= 1) return;
+    const [removed] = this.brBackpack.weapons.splice(slotIndex, 1);
+    if (!removed) return;
+    this.brLootManager.dropWeapon(
+      removed,
+      this.playerPos.x + 1.2,
+      this.playerPos.y + 1.0,
+      this.playerPos.z
+    );
+    this.brBackpack.activeWeaponIndex = Math.max(
+      0,
+      Math.min(this.brBackpack.activeWeaponIndex, this.brBackpack.weapons.length - 1)
+    );
+    this.equipBRWeaponSlot(this.brBackpack.activeWeaponIndex);
+  }
+
+  public throwGrenade(): boolean {
+    if (
+      this.gameMode !== 'battle_royale' ||
+      !this.isPlayerAlive ||
+      this.isMatchOver ||
+      this.brBackpack.grenades <= 0
+    ) {
+      return false;
+    }
+    this.brBackpack.grenades -= 1;
+    const camDir = new THREE.Vector3();
+    this.camera.getWorldDirection(camDir);
+    const geo = new THREE.SphereGeometry(0.2, 8, 6);
+    const mat = new THREE.MeshStandardMaterial({
+      color: 0xf97316,
+      emissive: 0xef4444,
+      emissiveIntensity: 0.45,
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    const startPos = this.camera.position.clone().addScaledVector(camDir, 0.9);
+    mesh.position.copy(startPos);
+    this.scene.add(mesh);
+
+    const vel = camDir.multiplyScalar(22);
+    vel.y += 6.5;
+    this.brActiveGrenades.push({
+      mesh,
+      pos: startPos,
+      vel,
+      fuse: 1.65,
+    });
+    soundEngine.playRocketLaunch();
+    this.callbacks.onBattleRoyaleUpdate?.(this.getBattleRoyaleState());
+    return true;
+  }
+
+  private clearBRGrenades(): void {
+    for (const g of this.brActiveGrenades) {
+      this.scene.remove(g.mesh);
+      g.mesh.geometry.dispose();
+      (g.mesh.material as THREE.Material).dispose();
+    }
+    this.brActiveGrenades = [];
+  }
+
+  private updateBRGrenades(delta: number): void {
+    const bots = this.botManager.getBots();
+    for (let i = this.brActiveGrenades.length - 1; i >= 0; i--) {
+      const g = this.brActiveGrenades[i];
+      g.fuse -= delta;
+      g.vel.y -= 24 * delta;
+      g.pos.addScaledVector(g.vel, delta);
+      if (g.pos.y < 0.25) {
+        g.pos.y = 0.25;
+        g.vel.y *= -0.35;
+        g.vel.x *= 0.65;
+        g.vel.z *= 0.65;
+      }
+      g.mesh.position.copy(g.pos);
+      g.mesh.rotation.x += delta * 8;
+
+      if (g.fuse <= 0) {
+        soundEngine.playExplosion();
+        this.vfx.spawnCarExplosion(g.pos);
+        this.blastShakeTimer = Math.max(this.blastShakeTimer, 0.4);
+        const blastRadius = 8.5;
+        for (const bot of bots) {
+          if (!bot.isAlive) continue;
+          const d = bot.position.distanceTo(g.pos);
+          if (d <= blastRadius) {
+            const dmg = Math.round(95 * (1 - d / blastRadius));
+            const dir = bot.position.clone().sub(g.pos).normalize();
+            this.applyDamageToBot(bot, Math.max(15, dmg), false, dir, 'player', 'rocket');
+          }
+        }
+        const dp = this.playerPos.distanceTo(g.pos);
+        if (this.isPlayerAlive && dp <= blastRadius * 0.85) {
+          const selfDmg = Math.round(45 * (1 - dp / blastRadius));
+          if (selfDmg > 0) {
+            this.applyDamageToPlayer(selfDmg, 'Grenade', 'orange', 'rocket');
+          }
+        }
+        this.scene.remove(g.mesh);
+        g.mesh.geometry.dispose();
+        (g.mesh.material as THREE.Material).dispose();
+        this.brActiveGrenades.splice(i, 1);
+      }
+    }
   }
 
   /**
@@ -1312,7 +1994,9 @@ export class GameEngine {
       this.isPaused ||
       this.isMatchOver ||
       this.sectorManager?.isPrepPhase() ||
-      this.sectorManager?.isRoundOver()
+      this.sectorManager?.isRoundOver() ||
+      (this.gameMode === 'battle_royale' &&
+        (this.brDropPhase !== 'grounded' || this.brBackpack.weapons.length === 0))
     ) {
       return;
     }
@@ -1536,8 +2220,12 @@ export class GameEngine {
         const isHeadshot = hitMesh.userData.hitType === 'head';
         if (isHeadshot) didHeadshotAny = true;
 
-        const baseDmg = cfg.damage;
-        const damage = isHeadshot ? Math.round(baseDmg * 2.5) : baseDmg;
+        const brWep =
+          this.gameMode === 'battle_royale'
+            ? this.brBackpack.weapons[this.brBackpack.activeWeaponIndex]
+            : undefined;
+        const baseDmg = cfg.damage * (brWep?.damageMultiplier ?? 1);
+        const damage = Math.round(isHeadshot ? baseDmg * 2.5 : baseDmg);
 
         // Find target bot
         const hitBot = bots.find((b) => b.rig.hitMeshes.includes(hitMesh));
@@ -1679,6 +2367,13 @@ export class GameEngine {
   ): void {
     if (!bot.isAlive || this.isMatchOver || damage <= 0) return;
 
+    // Battle Royale armor absorbs 65% of damage
+    if (this.gameMode === 'battle_royale' && (bot.armor || 0) > 0) {
+      const absorbed = Math.min(bot.armor || 0, damage * 0.65);
+      bot.armor = Math.max(0, (bot.armor || 0) - absorbed);
+      damage = Math.max(0, damage - absorbed);
+    }
+
     bot.health -= damage;
     bot.hitFlinchTimer = 0.28;
     if (
@@ -1699,7 +2394,7 @@ export class GameEngine {
       bot.health = 0;
       bot.isAlive = false;
       bot.rig.root.visible = false;
-      bot.respawnTimer = 3.2;
+      bot.respawnTimer = this.gameMode === 'battle_royale' ? 999999 : 3.2;
 
       if (attacker === 'player') {
         this.stats.kills++;
@@ -1775,7 +2470,23 @@ export class GameEngine {
         timestamp: Date.now(),
       });
 
-      if (
+      if (this.gameMode === 'battle_royale') {
+        const aliveBots = this.botManager.getBots().filter((b) => b.isAlive).length;
+        this.brLastElimination = {
+          id: `${Date.now()}_${bot.id}`,
+          victimName: bot.name,
+          victimIsBot: true,
+          killerName: attacker === 'player' ? 'You' : attacker.name,
+          killerIsBot: attacker !== 'player',
+          cause: weaponUsed === 'rocket' ? 'grenade' : 'weapon',
+          timestamp: Date.now(),
+        };
+        this.callbacks.onBattleRoyaleUpdate?.(this.getBattleRoyaleState());
+        if (aliveBots === 0 && this.isPlayerAlive) {
+          this.brPlacement = 1;
+          this.endMatch(true);
+        }
+      } else if (
         this.gameMode === 'team' &&
         (this.teamScores.red >= this.teamTargetKills || this.teamScores.blue >= this.teamTargetKills)
       ) {
@@ -2006,8 +2717,13 @@ export class GameEngine {
       }
     }
 
-    // [Bug #10] Di mode team, sector_domination, FFA, maupun sniper_duel, bot dapat menembak dan mengeliminasi bot lawan
-    if (isTeamBased || this.gameMode === 'ffa' || this.gameMode === 'sniper_duel') {
+    // [Bug #10] Di mode team, sector_domination, FFA, sniper_duel, maupun battle_royale, bot dapat menembak dan mengeliminasi bot lawan
+    if (
+      isTeamBased ||
+      this.gameMode === 'ffa' ||
+      this.gameMode === 'sniper_duel' ||
+      this.gameMode === 'battle_royale'
+    ) {
       const enemyBots = this.botManager
         .getBots()
         .filter(
@@ -2068,6 +2784,13 @@ export class GameEngine {
   ): void {
     if (!this.isPlayerAlive || this.isMatchOver || damage <= 0) return;
     if (attackerBot && this.playerSpawnProtectionTimer > 0) return;
+
+    // Battle Royale armor absorbs 65% of incoming combat damage (zone bypasses armor)
+    if (this.gameMode === 'battle_royale' && attackerName !== 'Safe Zone' && this.brArmor > 0) {
+      const absorbed = Math.min(this.brArmor, damage * 0.65);
+      this.brArmor = Math.max(0, this.brArmor - absorbed);
+      damage = Math.max(0, damage - absorbed);
+    }
 
     this.playerHealth -= damage;
     soundEngine.playPlayerHurt();
@@ -2141,6 +2864,26 @@ export class GameEngine {
       );
     }
 
+    if (this.gameMode === 'battle_royale' && !this.isPlayerAlive) {
+      const aliveBots = this.botManager.getBots().filter((b) => b.isAlive).length;
+      this.brPlacement = Math.min(this.brTotalPlayers, aliveBots + 1);
+      this.brKillerName = attackerName;
+      this.brLastElimination = {
+        id: `${Date.now()}_player_elim`,
+        victimName: 'You',
+        victimIsBot: false,
+        killerName: attackerName,
+        killerIsBot: attackerName !== 'Safe Zone',
+        cause: attackerName === 'Safe Zone' ? 'zone' : 'weapon',
+        timestamp: Date.now(),
+      };
+      this.callbacks.onHealthUpdate(0, this.playerMaxHealth);
+      this.callbacks.onStatsUpdate({ ...this.stats });
+      this.callbacks.onBattleRoyaleUpdate?.(this.getBattleRoyaleState());
+      this.endMatch(false);
+      return;
+    }
+
     this.callbacks.onHealthUpdate(this.playerHealth, this.playerMaxHealth);
     this.callbacks.onStatsUpdate({ ...this.stats });
   }
@@ -2198,6 +2941,20 @@ export class GameEngine {
       this.respawnTimeoutId = null;
     }
     this.callbacks.onMatchEnd(victory, { ...this.stats });
+    if (this.gameMode === 'battle_royale') {
+      this.callbacks.onBattleRoyaleEnd?.({
+        victory,
+        placement: victory ? 1 : this.brPlacement,
+        totalPlayers: this.brTotalPlayers,
+        realPlayerCount: 1,
+        botCount: 9,
+        eliminations: this.stats.kills,
+        damageDealt: Math.round(this.stats.damageDealt),
+        survivalTime: Math.round(this.brMatchTimer),
+        killerName: victory ? null : this.brKillerName,
+        botDifficulty: this.brBotDifficulty,
+      });
+    }
   }
 
   /**
@@ -2273,11 +3030,25 @@ export class GameEngine {
     if (this.isReloading) {
       this.reloadTimer -= delta;
       const cfg = WEAPON_CONFIGS[this.activeWeapon];
-      const reloadProgress = Math.max(0, Math.min(1, 1 - (this.reloadTimer / cfg.reloadTime)));
+      const activeBrWep =
+        this.gameMode === 'battle_royale'
+          ? this.brBackpack.weapons[this.brBackpack.activeWeaponIndex]
+          : undefined;
+      const reloadDur = cfg.reloadTime * (activeBrWep?.reloadMultiplier ?? 1);
+      const reloadProgress = Math.max(0, Math.min(1, 1 - (this.reloadTimer / reloadDur)));
       if (this.reloadTimer <= 0) {
         this.isReloading = false;
-        this.currentAmmo[this.activeWeapon] = cfg.magSize;
-        this.callbacks.onAmmoUpdate(cfg.magSize, cfg.magSize, false, 1);
+        if (this.gameMode === 'battle_royale') {
+          const needed = cfg.magSize - this.currentAmmo[this.activeWeapon];
+          const reserve = this.brBackpack.ammoReserve[this.activeWeapon] || 0;
+          const load = Math.min(needed, reserve);
+          this.currentAmmo[this.activeWeapon] += load;
+          this.brBackpack.ammoReserve[this.activeWeapon] = reserve - load;
+          this.callbacks.onAmmoUpdate(this.currentAmmo[this.activeWeapon], cfg.magSize, false, 1);
+        } else {
+          this.currentAmmo[this.activeWeapon] = cfg.magSize;
+          this.callbacks.onAmmoUpdate(cfg.magSize, cfg.magSize, false, 1);
+        }
       } else {
         this.callbacks.onAmmoUpdate(
           this.currentAmmo[this.activeWeapon],
@@ -2296,8 +3067,12 @@ export class GameEngine {
       this.tryShoot();
     }
 
-    // Match Timer (Sector Domination & CTF use their own dedicated round/match managers)
-    if (this.gameMode !== 'sector_domination' && this.gameMode !== 'ctf') {
+    // Match Timer (Sector Domination, CTF & Battle Royale use their own dedicated round/zone managers)
+    if (
+      this.gameMode !== 'sector_domination' &&
+      this.gameMode !== 'ctf' &&
+      this.gameMode !== 'battle_royale'
+    ) {
       this.matchTimeRemaining -= delta;
       if (this.gameMode === 'team') {
         this.teamHudTimer += delta;
@@ -2333,8 +3108,10 @@ export class GameEngine {
       }
     }
 
-    // 2. Player Movement Input & Viewmodel Kinematics
-    if (this.isPlayerAlive) {
+    // 2. Player Movement Input & Viewmodel Kinematics (or BR Plane / Skydive / Parachute Drop)
+    if (this.gameMode === 'battle_royale' && this.brDropPhase !== 'grounded') {
+      this.updateBRDropPhase(delta);
+    } else if (this.isPlayerAlive) {
       const moveVec = new THREE.Vector3();
       const forward = new THREE.Vector3(-Math.sin(this.playerYaw), 0, -Math.cos(this.playerYaw));
       const right = new THREE.Vector3(Math.cos(this.playerYaw), 0, -Math.sin(this.playerYaw));
@@ -2835,6 +3612,140 @@ export class GameEngine {
         })()
       : undefined;
 
+    let brBotContext;
+    if (this.gameMode === 'battle_royale' && this.brZoneManager) {
+      this.brMatchTimer += delta;
+      this.brZoneManager.update(delta);
+      this.brLootManager?.update(delta, this.playerPos.x, this.playerPos.z);
+      this.updateBRGrenades(delta);
+
+      // Safe zone damage to player
+      if (this.isPlayerAlive && this.brZoneManager.isOutside(this.playerPos.x, this.playerPos.z)) {
+        this.brZoneDmgAccum += this.brZoneManager.damagePerSecond * delta;
+        if (this.brZoneDmgAccum >= 1) {
+          const tickDmg = Math.floor(this.brZoneDmgAccum);
+          this.brZoneDmgAccum -= tickDmg;
+          this.applyDamageToPlayer(tickDmg, 'Safe Zone', 'cyan', 'rifle');
+        }
+      } else {
+        this.brZoneDmgAccum = 0;
+      }
+
+      // Medkit healing progress
+      if (this.brIsHealing && this.isPlayerAlive) {
+        this.brHealTimer -= delta;
+        if (this.brHealTimer <= 0) {
+          this.brIsHealing = false;
+          if (this.brBackpack.medkits > 0) {
+            this.brBackpack.medkits -= 1;
+            this.playerHealth = Math.min(this.playerMaxHealth, this.playerHealth + 60);
+            this.callbacks.onHealthUpdate(this.playerHealth, this.playerMaxHealth);
+            soundEngine.playReload();
+          }
+        }
+      }
+
+      // Auto-pickup ammo/consumables & auto-equip first weapon when walking right onto it
+      if (this.brDropPhase === 'grounded' && this.isPlayerAlive && this.brLootManager) {
+        this.brAutoLootTimer += delta;
+        if (this.brAutoLootTimer >= 0.14) {
+          this.brAutoLootTimer = 0;
+          const nearAuto = this.brLootManager.findNearestLoot(
+            this.playerPos.x,
+            this.playerPos.y,
+            this.playerPos.z,
+            2.35
+          );
+          if (nearAuto && !nearAuto.isContainer) {
+            const shouldAuto =
+              !isWeaponCategory(nearAuto.category) || this.brBackpack.weapons.length === 0;
+            if (shouldAuto) {
+              this.pickupNearbyLoot();
+            }
+          }
+        }
+      }
+
+      this.brHudTimer += delta;
+      if (this.brHudTimer >= 0.16) {
+        this.brHudTimer = 0;
+        this.callbacks.onBattleRoyaleUpdate?.(this.getBattleRoyaleState());
+      }
+
+      brBotContext = {
+        centerX: this.brZoneManager.centerX,
+        centerZ: this.brZoneManager.centerZ,
+        radius: this.brZoneManager.radius,
+        nextCenterX: this.brZoneManager.nextCenterX,
+        nextCenterZ: this.brZoneManager.nextCenterZ,
+        difficulty: this.brBotDifficulty,
+        zoneDps: this.brZoneManager.damagePerSecond,
+        planePos: this.brDropPlane?.active ? this.brDropPlane.position : undefined,
+        planeProgress: this.brDropPlane ? this.brDropPlane.progress : 1,
+        onNearestLootPos: (x: number, z: number, weaponsOnly = false) => {
+          if (!this.brLootManager) return null;
+          let bestPos: THREE.Vector3 | null = null;
+          let bestDistSq = weaponsOnly ? 140 * 140 : 40 * 40;
+          for (const item of this.brLootManager.items) {
+            if (item.pickedUp) continue;
+            if (weaponsOnly && !isWeaponCategory(item.category)) continue;
+            const dx = item.position[0] - x;
+            const dz = item.position[2] - z;
+            const dSq = dx * dx + dz * dz;
+            if (dSq < bestDistSq) {
+              bestDistSq = dSq;
+              bestPos = new THREE.Vector3(item.position[0], item.position[1], item.position[2]);
+            }
+          }
+          return bestPos;
+        },
+        onTryLoot: (bot: BotEntity) => {
+          const near = this.brLootManager?.findNearestLoot(
+            bot.position.x,
+            bot.position.y,
+            bot.position.z,
+            2.9
+          );
+          if (!near) return;
+          const picked = this.brLootManager?.pickupItem(near.id);
+          if (!picked) return;
+          if (isWeaponCategory(picked.category) && picked.weaponType) {
+            bot.weapon = picked.weaponType;
+            bot.hasWeapon = true;
+            bot.weaponRarity = picked.rarity;
+            bot.damageMultiplier = LOOT_RARITIES[picked.rarity].damageMultiplier;
+          } else if (picked.category === 'armor') {
+            bot.armor = Math.min(100, (bot.armor || 0) + 50);
+          } else if (picked.category === 'medkit') {
+            bot.medkits = Math.min(3, (bot.medkits || 0) + 1);
+          }
+        },
+        onZoneDamage: (bot: BotEntity, amount: number) => {
+          bot.health -= amount;
+          if (bot.health <= 0 && bot.isAlive) {
+            bot.health = 0;
+            bot.isAlive = false;
+            bot.rig.root.visible = false;
+            this.brLastElimination = {
+              id: `${Date.now()}_zone_${bot.id}`,
+              victimName: bot.name,
+              victimIsBot: true,
+              killerName: 'Safe Zone',
+              killerIsBot: false,
+              cause: 'zone',
+              timestamp: Date.now(),
+            };
+            const aliveBots = this.botManager.getBots().filter((b) => b.isAlive).length;
+            this.callbacks.onBattleRoyaleUpdate?.(this.getBattleRoyaleState());
+            if (aliveBots === 0 && this.isPlayerAlive) {
+              this.brPlacement = 1;
+              this.endMatch(true);
+            }
+          }
+        },
+      };
+    }
+
     this.botManager.update(
       delta,
       this.playerPos,
@@ -2846,7 +3757,8 @@ export class GameEngine {
             sectors: this.sectorManager.getSectorsSnapshot(),
           }
         : undefined,
-      ctfContext
+      ctfContext,
+      brBotContext
     );
 
     // 4. [Bug #6] Update Visual Effects & Rocket collisions (against map blocks + bots + player)
@@ -3160,6 +4072,20 @@ export class GameEngine {
       this.ctfManager.dispose();
       this.ctfManager = null;
     }
+    if (this.brLootManager) {
+      this.brLootManager.dispose();
+      this.brLootManager = null;
+    }
+    if (this.brZoneManager) {
+      this.brZoneManager.dispose();
+      this.brZoneManager = null;
+    }
+    if (this.brDropPlane) {
+      this.brDropPlane.dispose();
+      this.brDropPlane = null;
+    }
+    this.clearBRPlayerParachute();
+    this.clearBRGrenades();
 
     for (const mesh of [...this.mapMeshes, ...this.decorativeMeshes]) {
       this.scene.remove(mesh);

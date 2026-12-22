@@ -72,6 +72,7 @@ interface HUDProps {
   showFps?: boolean;
   fps?: number;
   language?: LanguageCode;
+  brDropPhase?: 'plane' | 'freefall' | 'parachute' | 'grounded';
   onNextRound?: () => void;
   onMainMenu?: () => void;
 }
@@ -115,6 +116,7 @@ export const HUD: React.FC<HUDProps> = ({
   showFps = true,
   fps = 60,
   language: _language = 'en',
+  brDropPhase = 'grounded',
   onNextRound,
   onMainMenu,
 }) => {
@@ -546,11 +548,12 @@ export const HUD: React.FC<HUDProps> = ({
         </div>
       )}
 
-      {/* 2. Click-to-Play Overlay if Pointer Lock lost (Desktop, only when alive) */}
+      {/* 2. Click-to-Play Overlay if Pointer Lock lost (Desktop, only when alive & grounded) */}
       {!isPointerLocked &&
         !isMobile &&
         !allowUnlockedPlay &&
         !isDead &&
+        !(gameMode === 'battle_royale' && brDropPhase !== 'grounded') &&
         sectorState?.phase !== 'round_end' && (
         <div
           onClick={onRequestPointerLock}
@@ -643,11 +646,15 @@ export const HUD: React.FC<HUDProps> = ({
       </div>
 
       {/* 4. Top-Right: Quick Actions + Mobile Weapon/Ammo Bar + Compact Killfeed */}
-      <div className="absolute top-2.5 right-2.5 z-20 flex flex-col items-end gap-1 max-w-[44vw]">
+      <div className="absolute top-2.5 right-2.5 z-[45] flex flex-col items-end gap-1 max-w-[44vw]">
         <div className="flex items-center gap-1 pointer-events-auto bg-black/70 border border-white/15 rounded-xl p-1 shadow-lg">
           <button
-            onClick={toggleFullscreen}
-            className="p-1.5 sm:p-2 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer select-none"
+            onClick={(e) => {
+              e.stopPropagation();
+              toggleFullscreen(e);
+            }}
+            onTouchStart={(e) => e.stopPropagation()}
+            className="p-1.5 sm:p-2 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer select-none touch-manipulation"
             title="Toggle Fullscreen"
           >
             <svg className="w-3.5 h-3.5 sm:w-4 sm:h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -655,15 +662,23 @@ export const HUD: React.FC<HUDProps> = ({
             </svg>
           </button>
           <button
-            onClick={onToggleMute}
-            className="p-1.5 sm:p-2 rounded-lg hover:bg-white/10 text-gray-300 hover:text-white transition-colors cursor-pointer"
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleMute();
+            }}
+            onTouchStart={(e) => e.stopPropagation()}
+            className="p-1.5 sm:p-2 rounded-lg hover:bg-white/10 text-gray-300 hover:text-white transition-colors cursor-pointer touch-manipulation"
             title={isMuted ? 'Unmute' : 'Mute'}
           >
             {isMuted ? <VolumeX className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-red-400" /> : <Volume2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />}
           </button>
           <button
-            onClick={onPause}
-            className="px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-lg hover:bg-white/10 text-gray-200 hover:text-white transition-colors flex items-center gap-1 cursor-pointer"
+            onClick={(e) => {
+              e.stopPropagation();
+              onPause();
+            }}
+            onTouchStart={(e) => e.stopPropagation()}
+            className="px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-lg hover:bg-white/10 text-gray-200 hover:text-white transition-colors flex items-center gap-1 cursor-pointer touch-manipulation"
             title="Pause Match"
           >
             <Pause className="w-3.5 h-3.5" />
@@ -935,8 +950,8 @@ export const HUD: React.FC<HUDProps> = ({
         </div>
       )}
 
-      {/* 5B. Center: Minimalist Crosshair & Reload Animation (when alive) */}
-      {!isDead && (
+      {/* 5B. Center: Minimalist Crosshair & Reload Animation (when alive & not in airplane) */}
+      {!isDead && !(gameMode === 'battle_royale' && brDropPhase === 'plane') && (
         <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
           <div className="relative w-16 h-16 flex items-center justify-center">
             {/* Circular Reload Ring Indicator around Crosshair */}
@@ -1044,7 +1059,7 @@ export const HUD: React.FC<HUDProps> = ({
 
       {/* 7. Desktop Bottom Dock (Hidden on mobile) */}
       {!isMobile && (
-        <div className="absolute bottom-4 left-4 right-4 flex items-end justify-between gap-4 pointer-events-none z-15">
+        <div className="absolute bottom-4 left-4 right-4 flex items-end justify-between gap-4 pointer-events-none z-30">
           {/* Left: Health & Vitals */}
           <div className="bg-[#12141f]/90 border border-white/10 rounded-2xl px-4 py-3 min-w-[190px] shadow-2xl flex flex-col gap-1.5">
             <div className="flex items-center justify-between text-xs font-mono font-bold">
@@ -1064,7 +1079,8 @@ export const HUD: React.FC<HUDProps> = ({
             </div>
           </div>
 
-          {/* Center: Clean Weapon Hotbar */}
+          {/* Center: Clean Weapon Hotbar (hidden in BR since weapons come from backpack loot) */}
+          {gameMode !== 'battle_royale' && (
           <div className="hidden md:flex items-center gap-1.5 bg-[#12141f]/90 border border-white/10 rounded-2xl p-1.5 shadow-2xl pointer-events-auto">
             {weaponSlots.map((type, idx) => {
               const cfg = WEAPON_CONFIGS[type];
@@ -1089,6 +1105,7 @@ export const HUD: React.FC<HUDProps> = ({
               );
             })}
           </div>
+          )}
 
           {/* Right: Ammo Counter & Active Weapon readout + Reload Progress Bar */}
           <div className="bg-[#12141f]/90 border border-white/10 rounded-2xl px-4 py-3 min-w-[185px] shadow-2xl flex flex-col items-end gap-1">

@@ -8,6 +8,9 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { soundEngine } from './audio/SoundEngine';
 import { GameOverModal } from './components/GameOverModal';
+import { BRHUD } from './components/BRHUD';
+import { BRInventoryModal } from './components/BRInventoryModal';
+import { BRResultModal } from './components/BRResultModal';
 import { HUD } from './components/HUD';
 import { MainMenu } from './components/MainMenu';
 import { MobileControls } from './components/MobileControls';
@@ -24,6 +27,13 @@ import {
   recordMatchEventProgress,
 } from './game/eventSystem';
 import {
+  startBRMatchSession,
+  submitBRMatchResult,
+} from './game/battleRoyaleRank';
+import {
+  BattleRoyaleState,
+  BotDifficulty,
+  BRMatchResult,
   CharacterColor,
   CTFState,
   DamageIndicator,
@@ -115,6 +125,11 @@ export default function App() {
   const [sectorState, setSectorState] = useState<SectorDominationState | null>(null);
   const [ctfState, setCtfState] = useState<CTFState | null>(null);
   const [teamScoreState, setTeamScoreState] = useState<TeamScoreState | null>(null);
+  const [brState, setBrState] = useState<BattleRoyaleState | null>(null);
+  const [brResult, setBrResult] = useState<BRMatchResult | null>(null);
+  const [brInventoryOpen, setBrInventoryOpen] = useState<boolean>(false);
+  const [botDifficulty, setBotDifficulty] = useState<BotDifficulty>('normal');
+  const brSessionRef = useRef<{ matchId: string; sessionToken: string } | null>(null);
   const [autoAimLocked, setAutoAimLocked] = useState<boolean>(false);
   const [minimapSnapshot, setMinimapSnapshot] = useState<MinimapSnapshot | null>(null);
   const [isCrouching, setIsCrouching] = useState<boolean>(false);
@@ -259,12 +274,15 @@ export default function App() {
     mapId: string,
     mode: GameMode,
     color: CharacterColor,
-    team: DominationTeam = 'invaders'
+    team: DominationTeam = 'invaders',
+    difficulty: BotDifficulty = 'normal'
   ) => {
     soundEngine.init();
-    setSelectedMap(mapId);
+    const resolvedMap = mode === 'battle_royale' ? 'chroma_island' : mapId;
+    setSelectedMap(resolvedMap);
     setSelectedMode(mode);
     setDominationTeam(team);
+    setBotDifficulty(difficulty);
     setPlayerColor(
       mode === 'sector_domination'
         ? team === 'invaders'
@@ -283,6 +301,19 @@ export default function App() {
     setSectorState(null);
     setCtfState(null);
     setTeamScoreState(null);
+    setBrState(null);
+    setBrResult(null);
+    setBrInventoryOpen(false);
+    brSessionRef.current = null;
+    if (mode === 'battle_royale') {
+      startBRMatchSession({
+        botDifficulty: difficulty,
+        realPlayerCount: 1,
+        botCount: 9,
+      }).then((sess) => {
+        if (sess) brSessionRef.current = sess;
+      });
+    }
     setAutoAimLocked(false);
     setMinimapSnapshot(null);
     setHitMarker({ active: false, isHeadshot: false, time: 0 });
@@ -394,6 +425,41 @@ export default function App() {
         onTeamScoreUpdate: (nextTeamScore: TeamScoreState) => {
           setTeamScoreState(nextTeamScore);
         },
+        onBattleRoyaleUpdate: (nextBrState: BattleRoyaleState) => {
+          setBrState(nextBrState);
+        },
+        onBRInventoryToggle: () => {
+          setBrInventoryOpen((prev) => !prev);
+        },
+        onBattleRoyaleEnd: (info: {
+          victory: boolean;
+          placement: number;
+          totalPlayers: number;
+          realPlayerCount: number;
+          botCount: number;
+          eliminations: number;
+          damageDealt: number;
+          survivalTime: number;
+          killerName: string | null;
+          botDifficulty: BotDifficulty;
+        }) => {
+          setBrInventoryOpen(false);
+          const sess = brSessionRef.current;
+          submitBRMatchResult({
+            matchId: sess?.matchId || `offline_${Date.now()}`,
+            sessionToken: sess?.sessionToken || '',
+            placement: info.placement,
+            eliminations: info.eliminations,
+            damageDealt: info.damageDealt,
+            survivalTime: info.survivalTime,
+            killerName: info.killerName,
+            botDifficulty: info.botDifficulty,
+            realPlayerCount: info.realPlayerCount,
+            botCount: info.botCount,
+          }).then(({ result }) => {
+            setBrResult(result);
+          });
+        },
         onAutoAimLock: (locked: boolean) => {
           setAutoAimLocked(locked);
         },
@@ -418,7 +484,8 @@ export default function App() {
         selectedMap,
         selectedMode,
         playerColor,
-        dominationTeam
+        dominationTeam,
+        botDifficulty
       );
 
       gameEngineRef.current = engine;
@@ -432,7 +499,7 @@ export default function App() {
     return () => {
       document.removeEventListener('pointerlockchange', checkPointerLock);
     };
-  }, [gameState, selectedMap, selectedMode, playerColor, dominationTeam, settings]);
+  }, [gameState, selectedMap, selectedMode, playerColor, dominationTeam, botDifficulty, settings]);
 
   // Cleanup engine on return to menu or unmount
   useEffect(() => {
@@ -499,16 +566,28 @@ export default function App() {
     setReloadProgress(0);
     setAutoAimLocked(false);
     setHitMarker({ active: false, isHeadshot: false, time: 0 });
+    setBrResult(null);
+    setBrInventoryOpen(false);
     setStats(createEmptyStats());
     recordedKillsRef.current = 0;
     recordedHeadshotsRef.current = 0;
     recordedSectorRoundRef.current = 0;
+    if (selectedMode === 'battle_royale') {
+      brSessionRef.current = null;
+      startBRMatchSession({
+        botDifficulty,
+        realPlayerCount: 1,
+        botCount: 9,
+      }).then((sess) => {
+        if (sess) brSessionRef.current = sess;
+      });
+    }
     if (gameEngineRef.current) {
       gameEngineRef.current.setPaused(false);
       gameEngineRef.current.startMatch();
     }
     setGameState('playing');
-    if (!isMobile && gameEngineRef.current) {
+    if (!isMobile && selectedMode !== 'battle_royale' && gameEngineRef.current) {
       gameEngineRef.current.requestPointerLock();
     }
   };
@@ -589,6 +668,7 @@ export default function App() {
             showFps={settings.showFps}
             fps={liveFps}
             language={settings.language}
+            brDropPhase={selectedMode === 'battle_royale' ? brState?.dropPhase ?? 'plane' : 'grounded'}
             onNextRound={() => {
               gameEngineRef.current?.startNextSectorRound();
               if (!isMobile) {
@@ -597,6 +677,43 @@ export default function App() {
             }}
             onMainMenu={handleQuitToMenu}
           />
+
+          {/* Battle Royale HUD Overlay */}
+          {selectedMode === 'battle_royale' && brState && (
+            <BRHUD
+              brState={brState}
+              isMobile={isMobile}
+              onPickup={() => gameEngineRef.current?.pickupNearbyLoot()}
+              onThrowGrenade={() => gameEngineRef.current?.throwGrenade()}
+              onUseMedkit={() => gameEngineRef.current?.useMedkit()}
+              onApplyArmor={() => gameEngineRef.current?.applyArmorPlate()}
+              onOpenInventory={() => {
+                setBrInventoryOpen(true);
+                gameEngineRef.current?.exitPointerLock();
+              }}
+              onJumpFromPlane={() => gameEngineRef.current?.jumpFromPlane()}
+              onDeployParachute={() => gameEngineRef.current?.deployParachute()}
+            />
+          )}
+
+          {/* Battle Royale Backpack Inventory Modal */}
+          {selectedMode === 'battle_royale' && brInventoryOpen && brState && (
+            <BRInventoryModal
+              brState={brState}
+              onClose={() => {
+                setBrInventoryOpen(false);
+                if (!isMobile) handleRequestPointerLock();
+              }}
+              onEquipWeapon={(slotIdx) => gameEngineRef.current?.equipBRWeaponSlot(slotIdx)}
+              onDropWeapon={(slotIdx) => gameEngineRef.current?.dropBRWeaponSlot(slotIdx)}
+              onUseMedkit={() => gameEngineRef.current?.useMedkit()}
+              onUseArmor={() => gameEngineRef.current?.applyArmorPlate()}
+              onThrowGrenade={() => {
+                gameEngineRef.current?.throwGrenade();
+                setBrInventoryOpen(false);
+              }}
+            />
+          )}
 
           {/* Mobile Virtual Controls */}
           {isMobile && gameState === 'playing' && sectorState?.phase !== 'round_end' && (
@@ -620,6 +737,14 @@ export default function App() {
               }}
               onCycleWeapon={() => {
                 if (selectedMode === 'sniper_duel') return;
+                if (selectedMode === 'battle_royale') {
+                  const total = brState?.backpack.weapons.length ?? 0;
+                  if (total > 1) {
+                    const nextIdx = ((brState?.backpack.activeWeaponIndex ?? 0) + 1) % total;
+                    gameEngineRef.current?.equipBRWeaponSlot(nextIdx);
+                  }
+                  return;
+                }
                 const weps: WeaponType[] = ['rifle', 'pistol', 'shotgun', 'sniper', 'rocket'];
                 const idx = weps.indexOf(activeWeapon);
                 const next = weps[(idx + 1) % weps.length];
@@ -635,6 +760,7 @@ export default function App() {
               isCrouching={isCrouching}
               isReloading={isReloading}
               isDead={isDead}
+              brDropPhase={selectedMode === 'battle_royale' ? brState?.dropPhase ?? 'plane' : 'grounded'}
               customControls={settings.customControls}
             />
           )}
@@ -653,14 +779,20 @@ export default function App() {
       )}
 
       {/* 5. Game Over / Match End Modal */}
-      {gameState === 'gameover' && (
+      {gameState === 'gameover' && selectedMode === 'battle_royale' && brResult ? (
+        <BRResultModal
+          result={brResult}
+          onPlayAgain={handleRestartMatch}
+          onReturnLobby={handleQuitToMenu}
+        />
+      ) : gameState === 'gameover' ? (
         <GameOverModal
           victory={matchVictory}
           stats={stats}
           onPlayAgain={handleRestartMatch}
           onMainMenu={handleQuitToMenu}
         />
-      )}
+      ) : null}
     </main>
   );
 }

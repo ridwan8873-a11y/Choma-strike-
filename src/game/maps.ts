@@ -1,4 +1,5 @@
 import { MapBlock, MapData } from '../types/game';
+import { CHROMA_ISLAND_MAP } from './battleRoyaleMap';
 
 /**
  * Helper to build the vibrant low-poly Coastal Towers map (inspired by Coastal Towers v4)
@@ -929,4 +930,5 @@ export const MAPS: Record<string, MapData> = {
     },
     blocks: buildHighriseSniperBlocks(),
   },
+  chroma_island: CHROMA_ISLAND_MAP,
 };

@@ -50,7 +50,15 @@ export interface WeaponConfig {
   description: string;
 }
 
-export type GameMode = 'ffa' | 'team' | 'ctf' | 'survival' | 'practice' | 'sector_domination' | 'sniper_duel';
+export type GameMode =
+  | 'ffa'
+  | 'team'
+  | 'ctf'
+  | 'survival'
+  | 'practice'
+  | 'sector_domination'
+  | 'sniper_duel'
+  | 'battle_royale';
 
 export type DominationTeam = 'invaders' | 'defenders';
 export type FlagTeam = 'red' | 'blue';
@@ -143,6 +151,253 @@ export interface SectorDominationState {
   roundEndReason: string;
 }
 
+// =========================================
+// BATTLE ROYALE + COMPETITIVE RANKED TYPES
+// =========================================
+export type BotDifficulty = 'easy' | 'normal' | 'hard';
+
+export type LootRarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary';
+
+export type LootCategory =
+  | 'assault_rifle'
+  | 'smg'
+  | 'shotgun'
+  | 'sniper'
+  | 'pistol'
+  | 'ammo'
+  | 'medkit'
+  | 'armor'
+  | 'grenade';
+
+export interface BRWeaponLootMeta {
+  weaponType: WeaponType;
+  category: 'assault_rifle' | 'smg' | 'shotgun' | 'sniper' | 'pistol';
+  displayName: string;
+  rarity: LootRarity;
+  damageMultiplier: number;
+  fireRateMultiplier: number;
+  spreadMultiplier: number;
+  reloadMultiplier: number;
+}
+
+export interface LootItem {
+  id: string;
+  category: LootCategory;
+  name: string;
+  rarity: LootRarity;
+  position: [number, number, number];
+  quantity: number;
+  weaponType?: WeaponType;
+  isContainer?: boolean;
+  opened?: boolean;
+  pickedUp?: boolean;
+}
+
+export interface BRInventoryWeapon {
+  id: string;
+  weaponType: WeaponType;
+  category: 'assault_rifle' | 'smg' | 'shotgun' | 'sniper' | 'pistol';
+  displayName: string;
+  rarity: LootRarity;
+  damageMultiplier: number;
+  fireRateMultiplier: number;
+  spreadMultiplier: number;
+  reloadMultiplier: number;
+}
+
+export interface BackpackState {
+  maxSlots: number;
+  usedSlots: number;
+  weapons: BRInventoryWeapon[];
+  activeWeaponIndex: number;
+  ammoReserve: Record<WeaponType, number>;
+  medkits: number;
+  armorPlates: number;
+  grenades: number;
+}
+
+export interface SafeZoneState {
+  phase: number;
+  maxPhases: number;
+  centerX: number;
+  centerZ: number;
+  radius: number;
+  nextCenterX: number;
+  nextCenterZ: number;
+  nextRadius: number;
+  isShrinking: boolean;
+  countdown: number; // seconds until next shrink OR shrink remaining
+  damagePerSecond: number;
+  playerOutsideZone: boolean;
+}
+
+export interface BRPOILabel {
+  name: string;
+  x: number;
+  z: number;
+}
+
+export interface BREliminationBanner {
+  id: string;
+  victimName: string;
+  victimIsBot: boolean;
+  killerName: string;
+  killerIsBot: boolean;
+  cause: 'weapon' | 'grenade' | 'zone';
+  timestamp: number;
+}
+
+export type BRDropPhase = 'plane' | 'freefall' | 'parachute' | 'grounded';
+
+export interface BattleRoyaleState {
+  aliveCount: number;
+  totalPlayers: number;
+  realPlayerCount: number;
+  botCount: number;
+  aliveRealPlayers: number;
+  aliveBots: number;
+  eliminations: number;
+  damageDealt: number;
+  survivalTime: number;
+  matchTimer: number;
+  armor: number;
+  maxArmor: number;
+  isHealing: boolean;
+  healProgress: number; // 0..1
+  safeZone: SafeZoneState;
+  backpack: BackpackState;
+  nearbyLoot: LootItem | null;
+  lastElimination: BREliminationBanner | null;
+  botDifficulty: BotDifficulty;
+  matchActive: boolean;
+  isVictory: boolean;
+  placement: number;
+  killerName: string | null;
+  dropPhase: BRDropPhase;
+  altitude: number;
+  planeProgress: number; // 0..1
+  hasWeapon: boolean;
+}
+
+export type BRRankTier =
+  | 'Bronze'
+  | 'Silver'
+  | 'Gold'
+  | 'Platinum'
+  | 'Diamond'
+  | 'Master'
+  | 'Grandmaster'
+  | 'Legendary';
+
+export interface BRSeasonReward {
+  id: string;
+  minTier: BRRankTier;
+  type: 'weapon_skin' | 'character_skin' | 'badge' | 'title' | 'coins';
+  name: string;
+  description: string;
+  claimed?: boolean;
+  unlocked?: boolean;
+}
+
+export interface BRSeasonConfig {
+  seasonNumber: number;
+  name: string;
+  startDate: string; // ISO
+  endDate: string; // ISO
+  resetPolicy: 'soft_reset_2_tiers' | 'soft_reset_1_tier' | 'points_decay';
+  resetDescription: string;
+  rewards: BRSeasonReward[];
+}
+
+export interface BRMatchHistoryEntry {
+  matchId: string;
+  playedAt: number;
+  placement: number;
+  totalPlayers: number;
+  realPlayerCount: number;
+  botCount: number;
+  eliminations: number;
+  damageDealt: number;
+  survivalTime: number;
+  rpDelta: number;
+  rpAfter: number;
+  tierAfter: BRRankTier;
+  divisionAfter: string;
+  botDifficulty: BotDifficulty;
+  antiBotFarmMultiplier: number;
+  verifiedByServer: boolean;
+}
+
+export interface BRRankedProfile {
+  playerId: string;
+  playerName: string;
+  seasonNumber: number;
+  rp: number;
+  tier: BRRankTier;
+  division: string; // 'III' | 'II' | 'I' | ''
+  highestRp: number;
+  highestTier: BRRankTier;
+  highestDivision: string;
+  matchesPlayed: number;
+  wins: number;
+  top3Finishes: number;
+  totalEliminations: number;
+  totalDamageDealt: number;
+  totalSurvivalTime: number;
+  bestPlacement: number;
+  claimedRewardIds: string[];
+  matchHistory: BRMatchHistoryEntry[];
+  updatedAt: number;
+}
+
+export interface BRMatchResult {
+  matchId: string;
+  isVictory: boolean;
+  placement: number;
+  totalPlayers: number;
+  realPlayerCount: number;
+  botCount: number;
+  eliminations: number;
+  damageDealt: number;
+  survivalTime: number;
+  killerName: string | null;
+  rpBefore: number;
+  rpAfter: number;
+  rpDelta: number;
+  tierBefore: BRRankTier;
+  divisionBefore: string;
+  tierAfter: BRRankTier;
+  divisionAfter: string;
+  progressToNext: number; // 0..1
+  nextRankLabel: string;
+  antiBotFarmApplied: boolean;
+  antiBotFarmMultiplier: number;
+  breakdown: {
+    placementRp: number;
+    eliminationRp: number;
+    survivalRp: number;
+    performanceBonus: number;
+    tierPenalty: number;
+  };
+  verifiedByServer: boolean;
+  newlyUnlockedRewards: BRSeasonReward[];
+  botDifficulty: BotDifficulty;
+}
+
+export interface BRLeaderboardEntry {
+  rank: number;
+  playerId: string;
+  playerName: string;
+  rp: number;
+  tier: BRRankTier;
+  division: string;
+  wins: number;
+  eliminations: number;
+  matchesPlayed: number;
+  isCurrentPlayer?: boolean;
+  isBot?: boolean;
+}
+
 export interface MinimapEntity {
   x: number;
   z: number;
@@ -168,6 +423,27 @@ export interface MinimapSnapshot {
     z: number;
     status: FlagStatus;
   }[];
+  safeZone?: {
+    centerX: number;
+    centerZ: number;
+    radius: number;
+    nextCenterX: number;
+    nextCenterZ: number;
+    nextRadius: number;
+    isShrinking: boolean;
+    boundsSize: number;
+  };
+  poiLabels?: BRPOILabel[];
+  nearbyLootDots?: { x: number; z: number; color: string }[];
+  planeRoute?: {
+    startX: number;
+    startZ: number;
+    endX: number;
+    endZ: number;
+    currentX: number;
+    currentZ: number;
+    yaw: number;
+  };
 }
 
 export type TouchControlId =

@@ -3,6 +3,8 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
 import { paymentRouter } from './src/server/paymentRoutes';
+import { danaWebhookRouter } from './src/server/danaWebhookRoutes';
+import { battleRoyaleRouter } from './src/server/battleRoyaleRoutes';
 
 dotenv.config();
 
@@ -18,8 +20,14 @@ async function startServer() {
   app.use(express.json());
   app.use(express.urlencoded({ extended: true }));
 
-  // API Routes
+  // Dedicated DANA payment webhook & API routes
+  app.use('/api/payments/dana', danaWebhookRouter);
+
+  // General payments API routes
   app.use('/api/payments', paymentRouter);
+
+  // Authoritative Battle Royale Ranked API routes
+  app.use('/api/br', battleRoyaleRouter);
 
   // Health check
   app.get('/api/health', (_req, res) => {

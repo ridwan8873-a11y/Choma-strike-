@@ -102,6 +102,19 @@ export async function simulateSandboxPayment(
   return await res.json();
 }
 
+export async function simulateDanaSandboxPayment(
+  orderId: string,
+  action: 'pay' | 'fail' | 'cancel' | 'refund'
+): Promise<{ ok: boolean; simulatedStatus?: PaymentStatus; signatureVerified?: boolean; error?: string }> {
+  const res = await fetch('/api/payments/dana/sandbox/simulate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ orderId, action }),
+  });
+
+  return await res.json();
+}
+
 export async function fetchTransactionHistory(): Promise<PaymentOrder[]> {
   const playerId = getOrCreatePlayerId();
   try {

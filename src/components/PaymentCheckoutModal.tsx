@@ -32,6 +32,7 @@ import {
   getOrCreatePlayerId,
   PaymentPublicConfig,
   simulateSandboxPayment,
+  simulateDanaSandboxPayment,
 } from '../services/paymentClient';
 import { CoinsStackSvg } from './ColorClashBannerCanvas';
 
@@ -154,7 +155,12 @@ export const PaymentCheckoutModal: React.FC<PaymentCheckoutModalProps> = ({
     setSimulatorLoading(true);
 
     try {
-      const result = await simulateSandboxPayment(currentOrder.orderId, action);
+      let result: { ok: boolean; error?: string };
+      if (method === 'dana') {
+        result = await simulateDanaSandboxPayment(currentOrder.orderId, action);
+      } else {
+        result = await simulateSandboxPayment(currentOrder.orderId, action);
+      }
       setSimulatorLoading(false);
 
       if (action === 'pay') {

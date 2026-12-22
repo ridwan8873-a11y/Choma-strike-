@@ -25,6 +25,8 @@ import {
   Sparkles,
 } from 'lucide-react';
 import {
+  BotDifficulty,
+  BRRankedProfile,
   CharacterColor,
   CHARACTER_COLORS,
   DominationTeam,
@@ -32,6 +34,13 @@ import {
   GameMode,
   GameSettings,
 } from '../types/game';
+import {
+  fetchBRProfile,
+  formatRankLabel,
+  getLocalCachedProfile,
+  resolveRankFromRp,
+} from '../game/battleRoyaleRank';
+import { BRRankedModal } from './BRRankedModal';
 import { MAPS } from '../game/maps';
 import {
   EventState,
@@ -57,7 +66,8 @@ interface MainMenuProps {
     mapId: string,
     mode: GameMode,
     color: CharacterColor,
-    dominationTeam?: DominationTeam
+    dominationTeam?: DominationTeam,
+    botDifficulty?: BotDifficulty
   ) => void;
   settings: GameSettings;
   onUpdateSettings: (settings: GameSettings) => void;
@@ -144,6 +154,18 @@ const SELECTABLE_MODES: ModeDefinition[] = [
     cardTint: 'from-emerald-900/60 via-[#133527]/85 to-[#16284c]/90',
     icon: Crosshair,
   },
+  {
+    id: 'battle_royale',
+    shortTitle: 'Battle Royale',
+    title: 'BATTLE ROYALE',
+    subtitle: 'Ranked Solo · Loot, survive & beat the shrinking zone!',
+    description: '10 pemain (1 Real + 9 AI Bot). Kumpulkan senjata rarity, armor, medkit & granat, bertahan di zona aman terakhir!',
+    playersLabel: '1 Real / 9 Bots',
+    timeLabel: 'Zone',
+    accentBg: 'from-amber-400 to-orange-600',
+    cardTint: 'from-amber-900/65 via-[#1f3264]/90 to-[#0e204b]/95',
+    icon: Crown,
+  },
 ];
 
 export const MainMenu: React.FC<MainMenuProps> = ({
@@ -175,6 +197,13 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   const [selectedMode, setSelectedMode] = useState<GameMode>(
     SELECTABLE_MODES.some((m) => m.id === initialMode) ? initialMode : 'ffa'
   );
+  const [botDifficulty, setBotDifficulty] = useState<BotDifficulty>('normal');
+  const [brProfile, setBrProfile] = useState<BRRankedProfile>(() => getLocalCachedProfile());
+  const [showBrRanked, setShowBrRanked] = useState<boolean>(false);
+
+  useEffect(() => {
+    fetchBRProfile().then(setBrProfile).catch(() => {});
+  }, []);
   const [selectedColor, setSelectedColor] = useState<CharacterColor>(initialColor);
   const [selectedDomTeam, setSelectedDomTeam] = useState<DominationTeam>('invaders');
   const [selectedFlagTeam, setSelectedFlagTeam] = useState<FlagTeam>('red');
@@ -289,7 +318,8 @@ export const MainMenu: React.FC<MainMenuProps> = ({
         : selectedMode === 'team' || selectedMode === 'ctf'
           ? selectedFlagTeam
           : selectedColor;
-    onStartGame(selectedMap, selectedMode, launchColor, selectedDomTeam);
+    const targetMap = selectedMode === 'battle_royale' ? 'chroma_island' : selectedMap;
+    onStartGame(targetMap, selectedMode, launchColor, selectedDomTeam, botDifficulty);
   };
 
   const isTeamChoiceMode =
@@ -476,7 +506,57 @@ export const MainMenu: React.FC<MainMenuProps> = ({
               </button>
             </div>
 
-            {/* Right-Side Weapon Skin Quick Switcher (Bounded by max-h-full so it never collides with Players Online or START MATCH) */}
+            {/* Right-Side Compact Stack: BR Ranked Badge + Weapon Skin Switcher */}
+            <div className="pointer-events-auto max-h-full overflow-y-auto flex flex-col items-end gap-2">
+              {/* Compact Battle Royale Ranked Card */}
+              <div className="w-[168px] sm:w-[196px] rounded-2xl border-2 border-amber-300/75 bg-gradient-to-b from-[#132d68]/95 to-[#09183b]/95 p-2.5 shadow-xl text-white">
+                <div className="flex items-center justify-between gap-1.5 mb-1">
+                  <span className="text-[9px] font-black uppercase tracking-wider text-amber-300 flex items-center gap-1">
+                    <Crown className="w-3 h-3" /> BR RANKED · S1
+                  </span>
+                  <span className="text-[9px] font-bold text-cyan-300">SOLO</span>
+                </div>
+                <button
+                  onClick={() => {
+                    soundEngine.playUiClick();
+                    setShowBrRanked(true);
+                  }}
+                  className="w-full flex items-center gap-2 rounded-xl bg-black/25 hover:bg-black/40 border border-white/15 px-2 py-1.5 transition-colors cursor-pointer"
+                >
+                  <span className="text-xl leading-none">{resolveRankFromRp(brProfile.rp).icon}</span>
+                  <div className="text-left min-w-0 flex-1">
+                    <div className="text-xs font-black truncate">
+                      {formatRankLabel(brProfile.tier, brProfile.division)}
+                    </div>
+                    <div className="text-[10px] font-bold text-amber-300">
+                      {brProfile.rp.toLocaleString()} RP
+                    </div>
+                  </div>
+                </button>
+                <div className="grid grid-cols-2 gap-1.5 mt-1.5">
+                  <button
+                    onClick={() => {
+                      soundEngine.playUiClick();
+                      setSelectedMode('battle_royale');
+                      setSelectedMap('chroma_island');
+                      onStartGame('chroma_island', 'battle_royale', selectedColor, selectedDomTeam, botDifficulty);
+                    }}
+                    className="py-1 rounded-lg bg-gradient-to-b from-amber-300 to-yellow-500 text-[#091839] font-black text-[10px] uppercase cursor-pointer"
+                  >
+                    Play BR
+                  </button>
+                  <button
+                    onClick={() => {
+                      soundEngine.playUiClick();
+                      setShowBrRanked(true);
+                    }}
+                    className="py-1 rounded-lg bg-blue-800/80 hover:bg-blue-700 border border-sky-400/40 text-white font-black text-[10px] uppercase cursor-pointer"
+                  >
+                    Ranks
+                  </button>
+                </div>
+              </div>
+
             {(eventState.equippedLegendaryRifle ||
               eventState.equippedLegendaryAwp ||
               eventState.equippedLegendaryPistol ||
@@ -562,6 +642,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                 )}
               </div>
             )}
+            </div>
           </div>
 
           {/* Bottom Bar: Large Mode/Map Pill + Large Yellow START MATCH >> (Dedicated non-overlapping row) */}
@@ -705,6 +786,8 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                           setSelectedMap('coastal');
                         } else if (mode.id === 'sniper_duel' && MAPS.highrise) {
                           setSelectedMap('highrise');
+                        } else if (mode.id === 'battle_royale' && MAPS.chroma_island) {
+                          setSelectedMap('chroma_island');
                         }
                       }}
                       className={`relative w-full shrink-0 sm:flex-1 sm:min-h-[44px] rounded-xl px-2 py-1.5 sm:px-2.5 flex items-center gap-2 sm:gap-2.5 text-left transition-all cursor-pointer bg-gradient-to-r ${mode.cardTint} ${
@@ -865,6 +948,28 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                 <span className="text-sky-200 font-bold">Players :</span>
                 <span className="font-black text-[#fde047]">{activeModeInfo.playersLabel}</span>
               </div>
+
+              {selectedMode === 'battle_royale' && (
+                <>
+                  <span className="text-white/20 hidden md:inline">|</span>
+                  <div className="flex items-center gap-1 ml-auto sm:ml-1">
+                    <span className="text-sky-200 font-bold text-[10px] mr-0.5">AI:</span>
+                    {(['easy', 'normal', 'hard'] as BotDifficulty[]).map((diff) => (
+                      <button
+                        key={diff}
+                        onClick={() => setBotDifficulty(diff)}
+                        className={`px-2 py-0.5 rounded-lg border font-black uppercase text-[10px] cursor-pointer transition-colors ${
+                          botDifficulty === diff
+                            ? 'bg-amber-400 border-yellow-200 text-[#091839]'
+                            : 'bg-blue-950/70 border-white/20 text-sky-200 hover:bg-blue-800'
+                        }`}
+                      >
+                        {diff}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
 
               {isTeamChoiceMode && (
                 <>
@@ -1070,6 +1175,14 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             setShowControlEditor(false);
           }}
           onClose={() => setShowControlEditor(false)}
+        />
+      )}
+      {/* Battle Royale Competitive Ranked Modal */}
+      {showBrRanked && (
+        <BRRankedModal
+          profile={brProfile}
+          onProfileUpdated={setBrProfile}
+          onClose={() => setShowBrRanked(false)}
         />
       )}
     </div>
